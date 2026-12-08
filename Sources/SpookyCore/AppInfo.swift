@@ -32,8 +32,6 @@ public enum AppInfo {
     public static let sourceCodeURL: URL? = nil
 
     /// Original author and project, credited in the About panel and NOTICE.
-    public static let originalAuthor = "Martijn van Antwerpen"
-    public static let originalCopyright = "Copyright (c) 2022 Martijn van Antwerpen"
     public static let originalProjectURL = URL(string: "https://github.com/littletijn/spooky-view")!
     public static let portCopyright = "Copyright (c) 2026 Spooky View for Mac contributors"
     public static let modificationDate = "2026-12-08"

@@ -35,6 +35,12 @@ let package = Package(
                 .linkedFramework("QuartzCore"),
             ]
         ),
+        // Reproducible benchmark of the per-tick hot paths (swift run -c release SpookyBench).
+        .executableTarget(
+            name: "SpookyBench",
+            dependencies: ["SpookyCore"],
+            path: "Benchmarks/SpookyBench"
+        ),
         .testTarget(
             name: "SpookyCoreTests",
             dependencies: ["SpookyCore"],

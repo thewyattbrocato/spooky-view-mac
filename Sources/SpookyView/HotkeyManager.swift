@@ -27,8 +27,6 @@ final class HotkeyManager {
         self.onAction = onAction
     }
 
-    var isRegistered: Bool { !hotKeyRefs.isEmpty }
-
     /// Registers all seven hotkeys. Returns the actions whose keys were taken by
     /// another app (registration failed).
     @discardableResult
