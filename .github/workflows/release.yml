@@ -1,0 +1,94 @@
+name: Release
+
+# Pushing a tag such as v1.0.1 builds the universal DMG, publishes a GitHub
+# release with the DMG and its SHA-256, and proposes the matching cask update.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the app version
+        run: |
+          VERSION="$(sed -n 's/^ *public static let version = "\(.*\)"$/\1/p' Sources/SpookyCore/AppInfo.swift)"
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Tag $TAG does not match AppInfo.version $VERSION"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Build (runs the tests, universal app, ad-hoc signed DMG)
+        run: scripts/build.sh
+
+      - name: Checksum
+        run: |
+          cd build
+          shasum -a 256 "SpookyView-$VERSION.dmg" | tee "SpookyView-$VERSION.dmg.sha256"
+          echo "SHA256=$(cut -d' ' -f1 "SpookyView-$VERSION.dmg.sha256")" >> "$GITHUB_ENV"
+
+      - name: Create the GitHub release
+        run: |
+          cat > notes.md <<NOTES
+          Spooky View for Mac $VERSION. Universal app (Apple silicon and Intel), macOS 14 or later.
+
+          The app is ad-hoc signed, not notarized by Apple: the first launch needs **Open Anyway** in System Settings › Privacy & Security. See the [README](https://github.com/$GITHUB_REPOSITORY#install).
+
+          **SHA-256** of \`SpookyView-$VERSION.dmg\`:
+
+          \`\`\`
+          $SHA256
+          \`\`\`
+          NOTES
+          gh release create "$TAG" "build/SpookyView-$VERSION.dmg" "build/SpookyView-$VERSION.dmg.sha256" \
+            --title "Spooky View for Mac $VERSION" --notes-file notes.md --verify-tag
+
+      - name: Update the cask and open a pull request
+        # The release is already published; a failure here must not undo it.
+        continue-on-error: true
+        run: |
+          scripts/update-cask.sh "$VERSION" "$SHA256"
+          if git diff --quiet -- packaging/homebrew; then
+            echo "Cask already up to date."
+            exit 0
+          fi
+          BRANCH="cask-$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add packaging/homebrew
+          git commit -m "Update Homebrew cask to $VERSION"
+          git push origin "$BRANCH"
+          gh pr create --base main --head "$BRANCH" \
+            --title "Update Homebrew cask to $VERSION" \
+            --body "Automated by the release workflow: version $VERSION, SHA-256 \`$SHA256\`. Copy the cask to the tap after merging."
+
+      - name: Publish the cask to the tap (optional)
+        # Runs only when the repository has a TAP_TOKEN secret: a token with
+        # write access to thewyattbrocato/homebrew-tap.
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "No TAP_TOKEN secret; skipping tap update."
+            exit 0
+          fi
+          git clone "https://x-access-token:$TAP_TOKEN@github.com/thewyattbrocato/homebrew-tap.git" tap
+          mkdir -p tap/Casks
+          cp packaging/homebrew/spooky-view.rb tap/Casks/spooky-view.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/spooky-view.rb
+          git diff --cached --quiet || { git commit -m "spooky-view $VERSION" && git push; }
