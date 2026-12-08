@@ -24,6 +24,9 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
     private let onClose: (_ skipWelcome: Bool) -> Void
     private var statusLabels: [NSTextField] = []
     private var grantButtons: [NSButton] = []
+    private var staleHint: NSTextField!
+    private var repairButton: NSButton!
+    private var activationObserver: NSObjectProtocol?
     private var timer: Timer?
 
     init(skipWelcome: Bool, onSetupApps: @escaping () -> Void, onOpenSettings: @escaping () -> Void,
@@ -31,7 +34,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         self.onSetupApps = onSetupApps
         self.onOpenSettings = onOpenSettings
         self.onClose = onClose
-        window = UI.makeWindow(title: AppInfo.name, size: NSSize(width: 500, height: 560))
+        window = UI.makeWindow(title: AppInfo.name, size: NSSize(width: 500, height: 616))
         skipBox = UI.checkbox(L10n.string(.doNotShowAgain), frame: NSRect(x: 20, y: 20, width: 300, height: 22),
                               target: nil, action: nil)
         skipBox.state = skipWelcome ? .on : .off
@@ -43,20 +46,20 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
 
     private func build() {
         let view = window.contentView!
-        let ghost = NSImageView(frame: NSRect(x: 20, y: 420, width: 120, height: 120))
+        let ghost = NSImageView(frame: NSRect(x: 20, y: 476, width: 120, height: 120))
         ghost.image = Icons.ghost
         ghost.imageScaling = .scaleProportionallyUpOrDown
         view.addSubview(ghost)
-        view.addSubview(UI.label(L10n.format(.welcomeTitle, AppInfo.name), frame: NSRect(x: 156, y: 440, width: 330, height: 80),
+        view.addSubview(UI.label(L10n.format(.welcomeTitle, AppInfo.name), frame: NSRect(x: 156, y: 496, width: 330, height: 80),
                                  bold: true, size: 22, wraps: true))
-        view.addSubview(UI.label(L10n.string(.welcomeText), frame: NSRect(x: 20, y: 366, width: 460, height: 40), wraps: true))
-        view.addSubview(MenuBarPreview(frame: NSRect(x: 125, y: 318, width: 250, height: 40)))
+        view.addSubview(UI.label(L10n.string(.welcomeText), frame: NSRect(x: 20, y: 422, width: 460, height: 40), wraps: true))
+        view.addSubview(MenuBarPreview(frame: NSRect(x: 125, y: 374, width: 250, height: 40)))
 
         // Permissions
-        view.addSubview(UI.label(L10n.string(.permissionsHeading), frame: NSRect(x: 20, y: 284, width: 460, height: 20), bold: true))
+        view.addSubview(UI.label(L10n.string(.permissionsHeading), frame: NSRect(x: 20, y: 340, width: 460, height: 20), bold: true))
         let rows: [(L10nKey, Selector)] = [(.permissionScreenRecording, #selector(grantScreenRecording)),
                                            (.permissionAccessibility, #selector(grantAccessibility))]
-        var y: CGFloat = 252
+        var y: CGFloat = 308
         for (key, action) in rows {
             view.addSubview(UI.label(L10n.string(key), frame: NSRect(x: 20, y: y + 4, width: 244, height: 18)))
             let status = UI.label("", frame: NSRect(x: 266, y: y + 4, width: 112, height: 18), secondary: true)
@@ -68,6 +71,12 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
             grantButtons.append(button)
             y -= 32
         }
+        staleHint = UI.label(L10n.string(.permissionStaleHint), frame: NSRect(x: 20, y: 202, width: 340, height: 54),
+                             size: NSFont.smallSystemFontSize, wraps: true, secondary: true)
+        view.addSubview(staleHint)
+        repairButton = UI.button(L10n.string(.permissionRepair), frame: NSRect(x: 380, y: 214, width: 104, height: 30),
+                                 target: self, action: #selector(repairAccessibility))
+        view.addSubview(repairButton)
         view.addSubview(UI.label(L10n.string(.permissionsExplanation), frame: NSRect(x: 20, y: 96, width: 460, height: 92),
                                  size: NSFont.smallSystemFontSize, wraps: true, secondary: true))
 
@@ -84,6 +93,11 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         timer?.invalidate()
+        refreshPermissions()
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshPermissions() }
+        }
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshPermissions() }
         }
@@ -98,10 +112,30 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
             statusLabels[i].textColor = ok ? .systemGreen : .systemOrange
             grantButtons[i].isEnabled = !ok
         }
+        // Offer the repair only while Accessibility is missing.
+        staleHint.isHidden = granted[1]
+        repairButton.isHidden = granted[1]
     }
 
     @objc private func grantScreenRecording() { Permissions.requestScreenRecording() }
     @objc private func grantAccessibility() { Permissions.requestAccessibility() }
+    @objc private func repairAccessibility() {
+        let alert = NSAlert()
+        alert.messageText = L10n.string(.permissionRepairTitle)
+        alert.informativeText = L10n.format(.permissionRepairText, AppInfo.name)
+        alert.addButton(withTitle: L10n.string(.permissionRepair))
+        alert.addButton(withTitle: L10n.string(.cancel))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        if let error = Permissions.repairAccessibility() {
+            UI.showError(L10n.format(.permissionRepairFailed, error))
+        } else {
+            let done = NSAlert()
+            done.messageText = L10n.format(.permissionRepairDone, AppInfo.name)
+            done.addButton(withTitle: L10n.string(.ok))
+            done.runModal()
+        }
+        refreshPermissions()
+    }
     @objc private func setupApps() { onSetupApps() }
     @objc private func openSettings() { onOpenSettings() }
     @objc private func closeWindow() { window.close() }
@@ -109,6 +143,8 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         timer?.invalidate()
         timer = nil
+        if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }
+        activationObserver = nil
         onClose(skipBox.state == .on)
     }
 }

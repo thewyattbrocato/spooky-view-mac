@@ -125,6 +125,9 @@ Both. The release is a universal app (arm64 and x86_64) for macOS 14 or later.
 **I installed a new version and the permissions stopped working.**
 macOS ties both permissions to this exact build. Remove the old entries with **−** in System Settings › Privacy & Security and grant them again.
 
+**The welcome window says Accessibility is "Not granted", but it is switched on in System Settings.**
+The app is only ad-hoc signed, so macOS can keep a switched-on entry that belongs to an earlier install and no longer matches this build. The switch looks on, but macOS does not trust this copy. The app checks Accessibility with a real call, not only the system flag, so it shows **Not granted** when the permission does not actually work. Click **Repair…** in the welcome window. It removes only this app's Accessibility entry (it runs `tccutil reset Accessibility org.spookyviewformac.SpookyView`) and asks macOS again. Switch the new entry on, then quit and reopen the app. If Screen & System Audio Recording shows **Not granted** while it is on, quit and reopen the app first; if that does not help, remove the entry with **−**, add the app again, and reopen it. The **Grant Permissions…** menu item disappears once both checks pass.
+
 **How do I uninstall?**
 Choose Quit from the menu bar ghost, delete SpookyView from Applications, and remove its entries under Screen & System Audio Recording and Accessibility. Optionally delete its settings file, `~/Library/Preferences/org.spookyviewformac.SpookyView.plist`.
 
