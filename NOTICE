@@ -1,0 +1,68 @@
+Spooky View for Mac
+===================
+
+A macOS port of Spooky View for Windows, a program that makes any window
+transparent.
+
+Original work
+-------------
+Spooky View
+Copyright (c) 2022 Martijn van Antwerpen
+https://github.com/littletijn/spooky-view
+(ported from commit ebe35bcc20ba6e9001cc2ca7d6f99c1ec1c68485, release 1.1.1)
+Licensed under the GNU General Public License, version 3 or (at your option)
+any later version.
+"Based on an idea by Mikey" (credit carried over from the original About box).
+
+Modified work
+-------------
+macOS port: Copyright (c) 2026 Spooky View for Mac contributors.
+
+Modified on 2026-12-08. The Windows C++/Win32 program was translated to Swift
+and AppKit for macOS:
+- Window transparency is shown with a click-through overlay that draws what is
+  behind a window on top of it (ScreenCaptureKit), because macOS has no public
+  way to change another app's window opacity.
+- "Always on top" shows a floating live copy of the window while another app
+  is active.
+- Windows are tracked with CGWindowList and the Accessibility API instead of
+  Win32 window-event hooks; apps are identified by bundle identifier instead of
+  exe name; window classes became window types (Accessibility subroles) or
+  title matches.
+- The notification-area icon became a menu bar item; settings are stored in
+  UserDefaults instead of the registry; launch at login uses SMAppService; the
+  hotkeys were remapped for Mac keyboards; the update check has no server until
+  one is configured.
+- English and Dutch text follows the original resource file, adapted to macOS.
+Files that translate upstream code say so in their header.
+
+Art
+---
+Assets/spookyview.ico and Assets/spooky-view-logo.svg are the original Spooky
+View icon and logo, Copyright (c) 2022 Martijn van Antwerpen, GPL-3.0-or-later.
+The app icon (AppIcon.icns) and the menu bar icon are generated from them by
+scripts/make-icons.swift. The original notifyicon.bmp (a screenshot of the
+Windows taskbar) and the Microsoft Store badge are not used.
+
+Name
+----
+"Spooky View" is the name of the original author's program. This port may be
+distributed publicly as "Spooky View for Mac" only with the permission of the
+original author, Martijn van Antwerpen. The name is set in one place,
+Sources/SpookyCore/AppInfo.swift (AppInfo.name).
+
+License and warranty
+--------------------
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. The full text is in the LICENSE file.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+Source code
+-----------
+The disk image contains the complete corresponding source code of the build in
+its Source folder, including the build scripts.

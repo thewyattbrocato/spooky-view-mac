@@ -1,0 +1,208 @@
+// This file is part of Spooky View for Mac. Copyright (c) 2026 Spooky View for
+// Mac contributors. SPDX-License-Identifier: GPL-3.0-or-later
+
+import Foundation
+import Testing
+@testable import SpookyCore
+
+@Suite struct HotkeyTests {
+    let window = WindowIdentity(appID: "com.example.Editor", subrole: "AXStandardWindow", title: "Doc")
+
+    @Test func toggleCreatesDisabledAppRuleThenEnablesIt() {
+        var s = Settings()
+        let ref = HotkeyLogic.apply(.toggleTransparency, to: &s, window: window, appDisplayName: "Editor")
+        #expect(ref == .app(0))
+        #expect(s.apps[0].displayName == "Editor")
+        #expect(s.apps[0].settings.foreground == 128)
+        // Created disabled (setEnabledOnCreated = false), then toggled on.
+        #expect(s.apps[0].settings.enabled)
+        HotkeyLogic.apply(.toggleTransparency, to: &s, window: window)
+        #expect(!s.apps[0].settings.enabled)
+    }
+
+    @Test func increaseCreatesEnabledRuleAndSteps() {
+        var s = Settings()
+        HotkeyLogic.apply(.increaseForegroundTransparency, to: &s, window: window)
+        #expect(s.apps[0].settings.enabled)
+        #expect(s.apps[0].settings.foreground == 112) // 128 - 16
+        HotkeyLogic.apply(.reduceForegroundTransparency, to: &s, window: window)
+        #expect(s.apps[0].settings.foreground == 128)
+    }
+
+    @Test func backgroundActionsTurnOnSeparateValue() {
+        var s = Settings()
+        HotkeyLogic.apply(.increaseBackgroundTransparency, to: &s, window: window)
+        #expect(s.apps[0].settings.separateBackgroundValue)
+        #expect(s.apps[0].settings.background == 239)
+        HotkeyLogic.apply(.reduceBackgroundTransparency, to: &s, window: window)
+        #expect(s.apps[0].settings.background == 255)
+        HotkeyLogic.apply(.toggleSeparateBackground, to: &s, window: window)
+        #expect(!s.apps[0].settings.separateBackgroundValue)
+    }
+
+    @Test func hotkeysChangeTheWindowRuleWhenOneMatches() {
+        var s = Settings()
+        let a = s.addApp(appID: "com.example.editor")
+        s.addWindow(appIndex: a, kind: .windowType, pattern: "AXStandardWindow")
+        let ref = HotkeyLogic.apply(.toggleAlwaysOnTop, to: &s, window: window)
+        #expect(ref == .window(app: 0, window: 0))
+        #expect(s.apps[0].windows[0].settings.alwaysOnTop)
+        #expect(!s.apps[0].settings.alwaysOnTop)
+    }
+
+    @Test func hotkeysNeverTouchTheGlobalRule() {
+        var s = Settings()
+        s.global = ModificationSettings(enabled: true, foreground: 200)
+        HotkeyLogic.apply(.increaseForegroundTransparency, to: &s, window: window)
+        #expect(s.global.foreground == 200)
+        #expect(s.apps.count == 1)
+    }
+
+    @Test func fullTransparencyLowersTheFloor() {
+        var s = Settings()
+        s.allowFullTransparency = true
+        for _ in 0..<20 { HotkeyLogic.apply(.increaseForegroundTransparency, to: &s, window: window) }
+        #expect(s.apps[0].settings.foreground == 0)
+        s.allowFullTransparency = false
+        HotkeyLogic.apply(.reduceForegroundTransparency, to: &s, window: window)
+        for _ in 0..<20 { HotkeyLogic.apply(.increaseForegroundTransparency, to: &s, window: window) }
+        #expect(s.apps[0].settings.foreground == 16)
+    }
+
+    @Test func defaultKeysAreUniqueAndShown() {
+        let codes = HotkeyAction.allCases.map { $0.defaultKey.keyCode }
+        #expect(Set(codes).count == HotkeyAction.allCases.count)
+        #expect(HotkeyLogic.shortcutText(.toggleTransparency) == "⌃⌥T")
+        #expect(HotkeyAction.allCases.map(\.rawValue) == [1, 2, 3, 4, 5, 6, 7])
+    }
+}
+
+@Suite struct SettingsPersistenceTests {
+    @Test func missingDataGivesDefaults() {
+        let store = SettingsStore(store: MemoryKeyValueStore())
+        let (settings, result) = store.load()
+        #expect(result == .defaults)
+        #expect(settings == Settings())
+        #expect(!settings.enableHotkeys)
+        #expect(settings.global.foreground == 255)
+    }
+
+    @Test func roundTripKeepsEverything() throws {
+        let memory = MemoryKeyValueStore()
+        let store = SettingsStore(store: memory)
+        var s = Settings(global: ModificationSettings(enabled: true, separateBackgroundValue: true, foreground: 77, background: 33))
+        let a = s.addApp(appID: "com.apple.Safari", displayName: "Safari")
+        s.apps[a].settings = ModificationSettings(enabled: true, alwaysOnTop: true, foreground: 128)
+        s.addWindow(appIndex: a, kind: .titleContains, pattern: "Private")
+        s.apps[a].windows[0].settings.foreground = 12
+        s.disableUpdateCheck = true
+        s.skipWelcome = true
+        s.enableHotkeys = true
+        s.allowFullTransparency = true
+        s.disableHotkeyAutosave = true
+        s.restoreOnPause = true
+        s.skippedVersion = "2.0.0"
+        try store.save(s)
+
+        let (loaded, result) = SettingsStore(store: memory).load()
+        #expect(result == .loaded)
+        #expect(loaded == s)
+    }
+
+    @Test func corruptDataFallsBackAndIsKept() {
+        let memory = MemoryKeyValueStore()
+        let junk = Data("not json".utf8)
+        memory.set(junk, forKey: SettingsStore.settingsKey)
+        let (settings, result) = SettingsStore(store: memory).load()
+        #expect(result == .corrupt)
+        #expect(settings == Settings())
+        #expect(memory.data(forKey: SettingsStore.corruptBackupKey) == junk)
+    }
+
+    @Test func olderDocumentsWithMissingKeysStillLoad() {
+        let memory = MemoryKeyValueStore()
+        let json = #"{"formatVersion":1,"settings":{"apps":[{"appID":"com.x","windows":[{"kind":"windowType","pattern":"AXDialog","settings":{"enabled":true}}]}],"enableHotkeys":true}}"#
+        memory.set(Data(json.utf8), forKey: SettingsStore.settingsKey)
+        let (s, result) = SettingsStore(store: memory).load()
+        #expect(result == .loaded)
+        #expect(s.enableHotkeys)
+        #expect(s.apps[0].displayName == "com.x")
+        #expect(s.apps[0].windows[0].settings.enabled)
+        #expect(s.apps[0].windows[0].settings.foreground == 255)
+        #expect(s.global == ModificationSettings())
+    }
+
+    @Test func globalAlwaysOnTopIsDroppedOnLoad() {
+        let memory = MemoryKeyValueStore()
+        let json = #"{"formatVersion":1,"settings":{"global":{"alwaysOnTop":true,"enabled":true}}}"#
+        memory.set(Data(json.utf8), forKey: SettingsStore.settingsKey)
+        let (s, _) = SettingsStore(store: memory).load()
+        #expect(s.global.enabled)
+        #expect(!s.global.alwaysOnTop)
+    }
+
+    @Test func worksWithRealUserDefaults() throws {
+        let suite = "SpookyViewTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var s = Settings()
+        s.addApp(appID: "com.apple.Notes")
+        try SettingsStore(store: defaults).save(s)
+        #expect(SettingsStore(store: defaults).load().0 == s)
+    }
+}
+
+@Suite struct UpdateCheckTests {
+    @Test func noURLMeansNoRequest() {
+        #expect(UpdateCheck.requestURL(base: nil, version: "1.0.0", language: "en-US", arch: "arm64") == nil)
+        #expect(AppInfo.updateCheckURL == nil)
+    }
+
+    @Test func requestCarriesTheSameQueryAsUpstream() throws {
+        let url = try #require(UpdateCheck.requestURL(base: URL(string: "https://example.com/status"),
+                                                      version: "1.0.0", language: "nl-NL", arch: "arm64"))
+        #expect(url.absoluteString == "https://example.com/status?version=1.0.0&language=nl-NL&arch=arm64&packaging=dmg")
+    }
+
+    @Test func parseAndDecide() throws {
+        let json = #"{"version":"1.2.0","download_url":"https://example.com/d.dmg","message":"New!","update_available":true}"#
+        let r = try UpdateCheck.parse(Data(json.utf8))
+        #expect(r.version == "1.2.0")
+        #expect(UpdateCheck.shouldNotify(r, skippedVersion: nil))
+        #expect(!UpdateCheck.shouldNotify(r, skippedVersion: "1.2.0"))
+        #expect(UpdateCheck.safeDownloadURL(r)?.host == "example.com")
+        var none = r
+        none.updateAvailable = false
+        #expect(!UpdateCheck.shouldNotify(none, skippedVersion: nil))
+        none.downloadURL = "file:///etc/passwd"
+        #expect(UpdateCheck.safeDownloadURL(none) == nil)
+    }
+}
+
+@Suite struct LocalizationTests {
+    @Test func everyKeyIsTranslatedInBothLanguages() {
+        for language in Language.allCases {
+            let table = L10n.table(for: language)
+            for key in L10nKey.allCases {
+                #expect(table[key]?.isEmpty == false, "\(language) is missing \(key)")
+            }
+        }
+    }
+
+    @Test func placeholdersMatchBetweenLanguages() {
+        for key in L10nKey.allCases {
+            let en = L10n.string(key, .english).components(separatedBy: "%@").count
+            let nl = L10n.string(key, .dutch).components(separatedBy: "%@").count
+            #expect(en == nl, "placeholder mismatch in \(key)")
+        }
+    }
+
+    @Test func languageSelection() {
+        #expect(Language.preferred(from: ["nl-NL", "en"]) == .dutch)
+        #expect(Language.preferred(from: ["nl-BE"]) == .dutch)
+        #expect(Language.preferred(from: ["de-DE", "nl"]) == .english)
+        #expect(Language.preferred(from: []) == .english)
+        #expect(L10n.format(.menuQuit, "X", .dutch) == "Stop X")
+        #expect(L10n.string(.allOtherApps, .dutch) == "[Alle andere apps]")
+    }
+}

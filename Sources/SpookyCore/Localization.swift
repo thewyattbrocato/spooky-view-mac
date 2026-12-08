@@ -1,0 +1,288 @@
+// This file is part of Spooky View for Mac, a macOS port of Spooky View (Windows).
+// Copyright (c) 2022 Martijn van Antwerpen (original Spooky View for Windows).
+// Copyright (c) 2026 Spooky View for Mac contributors (macOS port).
+//
+// Translated from Spooky View for Windows: the English (US) and Dutch (NL)
+// menus, dialogs and string tables in SpookyView.rc. Modified 2026-12-08:
+// wording adapted to macOS (menu bar instead of notification area, Quit
+// instead of Exit, Mac hotkeys) and new text added for macOS permissions.
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version. This program is distributed WITHOUT ANY WARRANTY; see the LICENSE file.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import Foundation
+
+public enum Language: String, CaseIterable, Sendable {
+    case english = "en"
+    case dutch = "nl"
+
+    /// Picks Dutch when the user's first preferred language is Dutch, else English.
+    public static func preferred(from preferredLanguages: [String] = Locale.preferredLanguages) -> Language {
+        guard let first = preferredLanguages.first?.lowercased() else { return .english }
+        return first.hasPrefix("nl") ? .dutch : .english
+    }
+}
+
+/// Every piece of UI text. `%@` marks where a value (usually the app name) goes.
+public enum L10nKey: String, CaseIterable, Sendable {
+    // Menu bar menu
+    case menuOpen, menuSettings, menuIntroduction, menuAbout, menuPause, menuQuit, menuPermissions
+    case tooltipPaused
+    // Setup window
+    case setupApps, setupWindows, add, remove, allOtherApps, allOtherWindows
+    case addConfirm, enableTransparency, alwaysOnTop, alwaysOnTopHelp, transparencyGroup
+    case activeWindow, inactiveWindows, transparent, opaque, separateInactiveValue
+    case ok, cancel, apply, close
+    case windowRuleType, windowRuleTitle
+    // Add app sheet
+    case addAppTitle, runningApps, columnName, columnBundleID, appIdentifierLabel, browse, selectProgram
+    // Add window sheet
+    case addWindowTitle, visibleWindows, columnType, columnTitle, matchLabel, matchWindowType, matchTitleContains, valueLabel
+    // Settings window
+    case settingsTitle, settingLaunchAtLogin, settingDisableUpdateCheck, settingSkipWelcome
+    case settingAllowFullTransparency, settingEnableHotkeys, settingDisableHotkeyAutosave, settingRestoreOnPause
+    case hotkeysHeading, hotkeysActiveWindowIntro, hotkeysAlwaysOnTop
+    case hotkeysForegroundHeading, hotkeysToggle, hotkeysIncrease, hotkeysReduce
+    case hotkeysBackgroundHeading
+    // Welcome window
+    case welcomeTitle, welcomeText, setupAppsButton, openSettingsButton, doNotShowAgain
+    case permissionsHeading, permissionScreenRecording, permissionAccessibility
+    case permissionGranted, permissionNotGranted, permissionGrant, permissionsExplanation
+    // About panel
+    case aboutBasedOn, aboutLicense, aboutOriginalCopyright, aboutModified, aboutSource, aboutSourceURL
+    case aboutNoWarranty, aboutIdea, aboutViewLicense
+    // Update dialog
+    case updateTitle, updateDownload, updateSkipVersion
+    // Errors
+    case errorTitle, errorSaveSettings, errorCorruptSettings, errorLoginItem, paused
+}
+
+public enum L10n {
+    /// The language used by the running app.
+    nonisolated(unsafe) public static var language: Language = .preferred()
+
+    public static func string(_ key: L10nKey, _ language: Language) -> String {
+        table(for: language)[key] ?? english[key] ?? key.rawValue
+    }
+
+    public static func string(_ key: L10nKey) -> String {
+        string(key, language)
+    }
+
+    /// Text with `%@` replaced by `argument` (usually the app name).
+    public static func format(_ key: L10nKey, _ argument: String, _ language: Language? = nil) -> String {
+        string(key, language ?? self.language).replacingOccurrences(of: "%@", with: argument)
+    }
+
+    public static func table(for language: Language) -> [L10nKey: String] {
+        switch language {
+        case .english: return english
+        case .dutch: return dutch
+        }
+    }
+
+    static let english: [L10nKey: String] = [
+        .menuOpen: "Open…",
+        .menuSettings: "Settings…",
+        .menuIntroduction: "Introduction…",
+        .menuAbout: "About %@",
+        .menuPause: "Pause",
+        .menuQuit: "Quit %@",
+        .menuPermissions: "Grant Permissions…",
+        .tooltipPaused: "%@ - Paused",
+
+        .setupApps: "Apps",
+        .setupWindows: "Windows",
+        .add: "Add…",
+        .remove: "Remove",
+        .addConfirm: "Add",
+        .allOtherApps: "[All other apps]",
+        .allOtherWindows: "[All other windows]",
+        .enableTransparency: "Enable transparency",
+        .alwaysOnTop: "Always on top",
+        .alwaysOnTopHelp: "While another app is active, a live copy of the window floats on top. Click it to switch to the window.",
+        .transparencyGroup: "Transparency",
+        .activeWindow: "Active window",
+        .inactiveWindows: "Inactive windows",
+        .transparent: "Transparent",
+        .opaque: "Opaque",
+        .separateInactiveValue: "Separate value for inactive window",
+        .ok: "OK",
+        .cancel: "Cancel",
+        .apply: "Apply",
+        .close: "Close",
+        .windowRuleType: "Type: %@",
+        .windowRuleTitle: "Title contains: %@",
+
+        .addAppTitle: "Add app",
+        .runningApps: "Running apps",
+        .columnName: "Name",
+        .columnBundleID: "Bundle identifier",
+        .appIdentifierLabel: "Bundle identifier:",
+        .browse: "Browse…",
+        .selectProgram: "Select program",
+
+        .addWindowTitle: "Add window",
+        .visibleWindows: "Visible window(s)",
+        .columnType: "Type",
+        .columnTitle: "Title",
+        .matchLabel: "Match:",
+        .matchWindowType: "Window type",
+        .matchTitleContains: "Title contains",
+        .valueLabel: "Value:",
+
+        .settingsTitle: "Settings",
+        .settingLaunchAtLogin: "Start program when this user logs in",
+        .settingDisableUpdateCheck: "Do not check for updates on start",
+        .settingSkipWelcome: "Do not show welcome window on startup",
+        .settingAllowFullTransparency: "Allow full transparency",
+        .settingEnableHotkeys: "Enable hotkeys",
+        .settingDisableHotkeyAutosave: "Disable hotkey auto-save",
+        .settingRestoreOnPause: "Restore windows on pause",
+        .hotkeysHeading: "Hotkeys:",
+        .hotkeysActiveWindowIntro: "For active window and windows of same type as active:",
+        .hotkeysAlwaysOnTop: "%@: Enable or disable always on top",
+        .hotkeysForegroundHeading: "Foreground windows:",
+        .hotkeysToggle: "%@: Enable or disable transparency",
+        .hotkeysIncrease: "%@: Increase transparency",
+        .hotkeysReduce: "%@: Reduce transparency",
+        .hotkeysBackgroundHeading: "Background windows:",
+
+        .welcomeTitle: "Welcome to\n%@",
+        .welcomeText: "Click this app's ghost icon in the menu bar or open the app again to set it up.",
+        .setupAppsButton: "Setup apps…",
+        .openSettingsButton: "Open settings…",
+        .doNotShowAgain: "Do not show this window again",
+        .permissionsHeading: "Permissions",
+        .permissionScreenRecording: "Screen & System Audio Recording",
+        .permissionAccessibility: "Accessibility",
+        .permissionGranted: "Granted",
+        .permissionNotGranted: "Not granted",
+        .permissionGrant: "Grant…",
+        .permissionsExplanation: "macOS does not let one app change another app's window opacity, so this app draws what is behind a window on top of it. That needs Screen Recording; macOS shows its recording indicator while windows are see-through. Accessibility lets the hotkeys and window rules find the active window. After granting, quit and reopen the app.",
+
+        .aboutBasedOn: "A macOS port of Spooky View %@ for Windows.",
+        .aboutLicense: "This application is licensed under the GNU GPL v3.0 or later.",
+        .aboutOriginalCopyright: "Spooky View: Copyright (c) 2022 Martijn van Antwerpen.",
+        .aboutModified: "Modified for macOS on %@ by the Spooky View for Mac contributors.",
+        .aboutSource: "The complete source code of this version is in the Source folder of the disk image.",
+        .aboutSourceURL: "Source code: %@",
+        .aboutNoWarranty: "This program comes with ABSOLUTELY NO WARRANTY. You may redistribute it under the terms of the GNU GPL v3.0 or later.",
+        .aboutIdea: "Based on an idea by Mikey",
+        .aboutViewLicense: "View the license",
+
+        .updateTitle: "%@ update available",
+        .updateDownload: "Download",
+        .updateSkipVersion: "Skip version",
+
+        .errorTitle: "Error",
+        .errorSaveSettings: "Could not save settings. Modifications are not stored.",
+        .errorCorruptSettings: "The stored settings could not be read. Default settings are used.",
+        .errorLoginItem: "Could not change the login item: %@",
+        .paused: "Paused",
+    ]
+
+    static let dutch: [L10nKey: String] = [
+        .menuOpen: "Openen…",
+        .menuSettings: "Instellingen…",
+        .menuIntroduction: "Introductie…",
+        .menuAbout: "Over %@",
+        .menuPause: "Pauzeren",
+        .menuQuit: "Stop %@",
+        .menuPermissions: "Rechten verlenen…",
+        .tooltipPaused: "%@ - Gepauzeerd",
+
+        .setupApps: "Apps",
+        .setupWindows: "Vensters",
+        .add: "Toevoegen…",
+        .remove: "Verwijderen",
+        .addConfirm: "Toevoegen",
+        .allOtherApps: "[Alle andere apps]",
+        .allOtherWindows: "[Alle andere vensters]",
+        .enableTransparency: "Doorzichtigheid inschakelen",
+        .alwaysOnTop: "Altijd op voorgrond weergeven",
+        .alwaysOnTopHelp: "Terwijl een andere app actief is, zweeft een live kopie van het venster bovenaan. Klik erop om naar het venster te gaan.",
+        .transparencyGroup: "Doorzichtigheid",
+        .activeWindow: "Actief venster",
+        .inactiveWindows: "Inactieve vensters",
+        .transparent: "Doorzichtig",
+        .opaque: "Ondoorzichtig",
+        .separateInactiveValue: "Aparte waarde voor inactief venster",
+        .ok: "OK",
+        .cancel: "Annuleren",
+        .apply: "Toepassen",
+        .close: "Sluiten",
+        .windowRuleType: "Type: %@",
+        .windowRuleTitle: "Titel bevat: %@",
+
+        .addAppTitle: "App toevoegen",
+        .runningApps: "Draaiende apps",
+        .columnName: "Naam",
+        .columnBundleID: "Bundel-ID",
+        .appIdentifierLabel: "Bundel-ID:",
+        .browse: "Bladeren…",
+        .selectProgram: "Selecteer programma",
+
+        .addWindowTitle: "Venster toevoegen",
+        .visibleWindows: "Zichtbare vensters",
+        .columnType: "Type",
+        .columnTitle: "Titel",
+        .matchLabel: "Overeenkomst:",
+        .matchWindowType: "Venstertype",
+        .matchTitleContains: "Titel bevat",
+        .valueLabel: "Waarde:",
+
+        .settingsTitle: "Instellingen",
+        .settingLaunchAtLogin: "Start programma bij aanmelden",
+        .settingDisableUpdateCheck: "Geen controle op updates bij starten",
+        .settingSkipWelcome: "Toon welkomstvenster niet bij opstarten",
+        .settingAllowFullTransparency: "Volledig transparant toestaan",
+        .settingEnableHotkeys: "Sneltoetsen inschakelen",
+        .settingDisableHotkeyAutosave: "Automatisch opslaan met sneltoetsen uitschakelen",
+        .settingRestoreOnPause: "Herstel vensters tijdens pauze",
+        .hotkeysHeading: "Sneltoetsen:",
+        .hotkeysActiveWindowIntro: "Voor actieve venster en vensters van hetzelfde type als het actieve venster:",
+        .hotkeysAlwaysOnTop: "%@: Altijd op voorgrond in- of uitschakelen",
+        .hotkeysForegroundHeading: "Vensters in voorgrond:",
+        .hotkeysToggle: "%@: In- of uitschakelen van doorzichtigheid",
+        .hotkeysIncrease: "%@: Doorzichtigheid verhogen",
+        .hotkeysReduce: "%@: Doorzichtigheid verlagen",
+        .hotkeysBackgroundHeading: "Vensters in achtergrond:",
+
+        .welcomeTitle: "Welkom bij\n%@",
+        .welcomeText: "Klik op het spookicoon van deze app in de menubalk of open de app nogmaals om deze in te stellen.",
+        .setupAppsButton: "Stel apps in…",
+        .openSettingsButton: "Open instellingen…",
+        .doNotShowAgain: "Toon dit venster niet opnieuw",
+        .permissionsHeading: "Rechten",
+        .permissionScreenRecording: "Scherm- en systeemaudio-opname",
+        .permissionAccessibility: "Toegankelijkheid",
+        .permissionGranted: "Toegestaan",
+        .permissionNotGranted: "Niet toegestaan",
+        .permissionGrant: "Toestaan…",
+        .permissionsExplanation: "macOS laat een app de doorzichtigheid van vensters van andere apps niet aanpassen. Daarom tekent deze app wat achter een venster ligt bovenop dat venster. Daarvoor is schermopname nodig; macOS toont zijn opname-indicator zolang vensters doorzichtig zijn. Met toegankelijkheid vinden de sneltoetsen en vensterregels het actieve venster. Stop de app na het toestaan en open hem opnieuw.",
+
+        .aboutBasedOn: "Een macOS-versie van Spooky View %@ voor Windows.",
+        .aboutLicense: "Deze toepassing valt onder de GNU GPL v3.0-licentie of hoger.",
+        .aboutOriginalCopyright: "Spooky View: Copyright (c) 2022 Martijn van Antwerpen.",
+        .aboutModified: "Aangepast voor macOS op %@ door de bijdragers van Spooky View for Mac.",
+        .aboutSource: "De volledige broncode van deze versie staat in de map Source van de schijfkopie.",
+        .aboutSourceURL: "Broncode: %@",
+        .aboutNoWarranty: "Dit programma wordt geleverd ZONDER ENIGE GARANTIE. U mag het verder verspreiden onder de voorwaarden van de GNU GPL v3.0 of hoger.",
+        .aboutIdea: "Gebaseerd op een idee van Mikey",
+        .aboutViewLicense: "Bekijk de licentie",
+
+        .updateTitle: "%@ update beschikbaar",
+        .updateDownload: "Downloaden",
+        .updateSkipVersion: "Sla versie over",
+
+        .errorTitle: "Fout",
+        .errorSaveSettings: "Kon instellingen niet opslaan. Wijzigingen zijn niet opgeslagen.",
+        .errorCorruptSettings: "De opgeslagen instellingen konden niet worden gelezen. Standaardinstellingen worden gebruikt.",
+        .errorLoginItem: "Kon het inloggen-onderdeel niet aanpassen: %@",
+        .paused: "Gepauzeerd",
+    ]
+}
