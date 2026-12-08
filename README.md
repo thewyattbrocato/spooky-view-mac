@@ -1,46 +1,119 @@
-# Spooky View for Mac
+<div align="center">
+
+<a href="https://github.com/thewyattbrocato/spooky-view-mac/releases/latest">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.svg">
+  <img src="docs/images/hero-light.svg" alt="Spooky View for Mac: the Spooky View ghost icon, the tagline &quot;See through your windows. Keep working in them.&quot; and a Download for macOS button" width="100%">
+</picture>
+</a>
+
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-2f5d33)](LICENSE)
+[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-555)](#install)
+[![Latest release](https://img.shields.io/github/v/release/thewyattbrocato/spooky-view-mac?label=release)](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/thewyattbrocato/spooky-view-mac/total?label=downloads)](https://github.com/thewyattbrocato/spooky-view-mac/releases)
+
+**[⬇ Download SpookyView-1.0.0.dmg](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)** · Apple silicon and Intel · macOS 14 Sonoma or later
+
+</div>
 
 Spooky View for Mac makes the windows of other apps see-through. Pick an app (or
 all apps), choose how transparent its windows should be, and keep working: you can
 still click and type in them as usual. It lives in the menu bar as a small ghost.
 
-It is a Mac port of [Spooky View](https://github.com/littletijn/spooky-view) for
-Windows, made by **Martijn van Antwerpen**. All credit for the idea, the design, the
-ghost icon and the original program goes to him. This port is unofficial and is not
-made or supported by him.
+> **Credit.** This is an unofficial Mac port of
+> [Spooky View for Windows](https://github.com/littletijn/spooky-view) by
+> **Martijn van Antwerpen**. The idea, the design, the ghost icon and the original
+> program are his. He did not make this port and does not support it.
 
 - **Free and open source**, under the GNU General Public License v3.0 or later
-  ([LICENSE](LICENSE), [NOTICE](NOTICE)).
+  ([LICENSE](LICENSE), [NOTICE](NOTICE)). **No warranty** of any kind.
 - **Not signed by Apple**, so the first launch needs **Open Anyway** (step 3 below).
-- **No warranty** of any kind.
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg">
+  <img src="docs/images/how-it-works-light.svg" alt="Three steps: the real window sits on the desktop; a click-through overlay above it shows a copy of what is behind the window at strength 1 minus opacity; the result is a see-through window you can still click and type in." width="100%">
+</picture>
+
+More detail, including always-on-top, is in [How it works on a Mac](#how-it-works-on-a-mac) below.
+
+## Highlights
+
+| | |
+|---|---|
+| **See-through windows** | Set 10–100 % opacity per app, per window, or for all other apps. Full transparency is an opt-in setting. |
+| **Keep working** | Clicks, typing and scrolling still go to the real window. |
+| **Active vs. inactive** | Optionally give inactive windows their own opacity. |
+| **Always on top** | Per app or window: a floating live copy stays above everything. |
+| **Hotkeys** | Off by default; all use Control + Option (see [shortcuts](#keyboard-shortcuts)). |
+| **Menu bar only** | A small ghost in the menu bar: Open…, Settings…, Pause, Quit. Optional start at login. |
+| **English and Dutch** | The interface follows your macOS language. |
+| **Open source** | GPL-3.0-or-later; the DMG also contains the complete source. |
+
+## Screenshots
+
+These are the app's own windows, rendered by its built-in `--self-test` mode with default settings (no
+screen-recording permission was needed).
+
+| Setup | Welcome | Settings |
+|---|---|---|
+| ![Setup window: lists of apps and windows, an Enable transparency checkbox and sliders for active and inactive window opacity](docs/images/app-setup.png) | ![Welcome window showing the menu bar ghost and the two permissions with Grant buttons](docs/images/app-welcome.png) | ![Settings window with checkboxes for login, updates, full transparency, hotkeys and restore on pause, and the hotkey list](docs/images/app-settings.png) |
+
+Screenshots of the live see-through effect are not included yet; see
+[docs/screenshots](docs/screenshots/README.md).
 
 ## Download
 
 **[Download SpookyView-1.0.0.dmg](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)**
 from the latest release.
 
-Requirements: macOS 14 Sonoma or later, on Apple silicon or Intel.
+Requirements: macOS 14 Sonoma or later, on Apple silicon or Intel (one universal app).
 
 ## Install
 
-1. Open `SpookyView-1.0.0.dmg` and drag **SpookyView** to **Applications**.
-2. Open SpookyView from Applications. macOS refuses because the app is not signed
-   by Apple; click **Done**.
-3. Open **System Settings › Privacy & Security**, scroll down to the message about
-   "SpookyView", click **Open Anyway** and confirm with your password.
-4. Grant the two permissions the welcome window asks for (its **Grant…** buttons
-   open the right place in System Settings › Privacy & Security):
-   - **Screen & System Audio Recording**: required. Turn on **Spooky View for Mac**
-     (add it with **+** from Applications if it is not listed).
-   - **Accessibility**: recommended. Needed for the hotkeys and for window-type rules.
-5. **Quit and reopen** the app (menu bar ghost › Quit). macOS applies the screen
-   recording permission only to a fresh launch.
+| # | Step |
+|---|---|
+| **1** | **Drag to Applications.** Open `SpookyView-1.0.0.dmg` and drag **SpookyView** to **Applications**. |
+| **2** | **Open it.** Open SpookyView from Applications. macOS refuses because the app is not signed by Apple; click **Done**. |
+| **3** | **Open Anyway.** Open **System Settings › Privacy & Security**, scroll down to the message about "SpookyView", click **Open Anyway** and confirm with your password. |
+| **4** | **Grant two permissions.** The welcome window's **Grant…** buttons open the right place in System Settings › Privacy & Security.<br>• **Screen & System Audio Recording**: required. Turn on **Spooky View for Mac** (add it with **+** from Applications if it is not listed).<br>• **Accessibility**: recommended. Needed for the hotkeys and for window-type rules. |
+| **5** | **Quit and reopen.** Menu bar ghost › Quit, then open the app again. macOS applies the screen recording permission only to a fresh launch. |
 
 Then click the ghost › **Open…**, select **[All other apps]** or add an app, tick
 **Enable transparency** and move the slider.
 
 The disk image also holds `LICENSE.txt`, `NOTICE.txt`, this README and the complete
 source code (`Source/SpookyView-<version>-source.tar.gz`).
+
+## Keyboard shortcuts
+
+Hotkeys are off by default: turn them on in Settings › **Enable hotkeys**. All use **Control + Option**.
+
+| Shortcut | Action |
+|---|---|
+| ⌃⌥T | Enable or disable transparency |
+| ⌃⌥↑ / ⌃⌥↓ | Increase / reduce transparency (active window) |
+| ⌃⌥← / ⌃⌥→ | Increase / reduce transparency (inactive windows) |
+| ⌃⌥B | Enable or disable the separate inactive value |
+| ⌃⌥= | Enable or disable always on top |
+
+## FAQ
+
+**Why does macOS show the screen recording indicator?**
+To see what is behind a window, the app captures the screen with Apple's ScreenCaptureKit. macOS shows its recording indicator in the menu bar while any window is transparent, and may ask now and then whether the app may keep recording. The capture is only used to draw the overlay, and the source code is here for you to check.
+
+**Why do I need Open Anyway?**
+The app is only ad-hoc signed, not signed or notarized by Apple, so Gatekeeper blocks the first launch. **Open Anyway** (step 3) is the normal macOS way to allow it. You can read and build the complete source yourself.
+
+**Apple silicon or Intel?**
+Both. The release is a universal app (arm64 and x86_64) for macOS 14 or later.
+
+**I installed a new version and the permissions stopped working.**
+macOS ties both permissions to this exact build. Remove the old entries with **−** in System Settings › Privacy & Security and grant them again.
+
+**How do I uninstall?**
+Choose Quit from the menu bar ghost, delete SpookyView from Applications, and remove its entries under Screen & System Audio Recording and Accessibility. Optionally delete its settings file, `~/Library/Preferences/org.spookyviewformac.SpookyView.plist`.
 
 ## How it works on a Mac
 
