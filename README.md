@@ -12,7 +12,7 @@
 [![Latest release](https://img.shields.io/github/v/release/thewyattbrocato/spooky-view-mac?label=release)](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/thewyattbrocato/spooky-view-mac/total?label=downloads)](https://github.com/thewyattbrocato/spooky-view-mac/releases)
 
-**[⬇ Download SpookyView-1.0.0.dmg](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)** · Apple silicon and Intel · macOS 14 Sonoma or later
+**[⬇ Download SpookyView-1.0.1.dmg](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)** · Apple silicon and Intel · macOS 14 Sonoma or later
 
 </div>
 
@@ -65,7 +65,7 @@ Screenshots of the live see-through effect are not included yet; see
 
 ## Download
 
-**[Download SpookyView-1.0.0.dmg](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)**
+**[Download SpookyView-1.0.1.dmg](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)**
 from the latest release.
 
 Requirements: macOS 14 Sonoma or later, on Apple silicon or Intel (one universal app).
@@ -87,7 +87,7 @@ skip the Gatekeeper prompt: the app is not notarized, so steps 3 to 5 below stil
 
 | # | Step |
 |---|---|
-| **1** | **Drag to Applications.** Open `SpookyView-1.0.0.dmg` and drag **SpookyView** to **Applications**. |
+| **1** | **Drag to Applications.** Open `SpookyView-1.0.1.dmg` and drag **SpookyView** to **Applications**. |
 | **2** | **Open it.** Open SpookyView from Applications. macOS refuses because the app is not signed by Apple; click **Done**. |
 | **3** | **Open Anyway.** Open **System Settings › Privacy & Security**, scroll down to the message about "SpookyView", click **Open Anyway** and confirm with your password. |
 | **4** | **Grant two permissions.** The welcome window's **Grant…** buttons open the right place in System Settings › Privacy & Security.<br>• **Screen & System Audio Recording**: required. Turn on **Spooky View for Mac** (add it with **+** from Applications if it is not listed).<br>• **Accessibility**: recommended. Needed for the hotkeys and for window-type rules. |

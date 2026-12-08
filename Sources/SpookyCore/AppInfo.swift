@@ -17,7 +17,7 @@ public enum AppInfo {
     public static let name = "Spooky View for Mac"
 
     /// Marketing version of the Mac port (scripts/build.sh reads it from this file).
-    public static let version = "1.0.0"
+    public static let version = "1.0.1"
 
     /// The upstream Windows release this port follows.
     public static let upstreamVersion = "1.1.1"
