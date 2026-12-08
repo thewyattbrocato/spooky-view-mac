@@ -1,6 +1,6 @@
 cask "spooky-view" do
-  version "1.0.0"
-  sha256 "09fd756c95c79fee107f860d14c3deb961e58c41980155e87221ddab4034eb5d"
+  version "1.0.1"
+  sha256 "fb4bea60104f7c95867b68d128a7b082d3ba7a01f876f1770c986081970efde7"
 
   url "https://github.com/thewyattbrocato/spooky-view-mac/releases/download/v#{version}/SpookyView-#{version}.dmg"
   name "Spooky View for Mac"
