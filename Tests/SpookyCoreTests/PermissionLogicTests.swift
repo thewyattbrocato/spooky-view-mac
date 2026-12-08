@@ -22,14 +22,8 @@ import Testing
         #expect(PermissionLogic.showPermissionsMenuItem(screenRecordingGranted: false, accessibilityGranted: false))
     }
 
-    @Test func tccutilArgumentsTargetOnlyThisBundle() {
-        #expect(PermissionLogic.tccutilResetArguments(service: .accessibility, bundleID: "org.spookyviewformac.SpookyView")
+    @Test func resetArgumentsTargetOnlyThisBundle() {
+        #expect(PermissionLogic.accessibilityResetArguments(bundleID: "org.spookyviewformac.SpookyView")
                 == ["reset", "Accessibility", "org.spookyviewformac.SpookyView"])
-    }
-
-    @Test func tccutilRejectsBadBundleIDs() {
-        for bad in ["", "a b", "org.x;rm -rf /", "-a", ".hidden", "é.app"] {
-            #expect(PermissionLogic.tccutilResetArguments(service: .accessibility, bundleID: bad) == nil, "\(bad)")
-        }
     }
 }

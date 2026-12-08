@@ -56,12 +56,9 @@ enum Permissions {
     @discardableResult
     static func repairAccessibility() -> String? {
         let bundleID = Bundle.main.bundleIdentifier ?? "org.spookyviewformac.SpookyView"
-        guard let arguments = PermissionLogic.tccutilResetArguments(service: .accessibility, bundleID: bundleID) else {
-            return bundleID
-        }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
-        process.arguments = arguments
+        process.arguments = PermissionLogic.accessibilityResetArguments(bundleID: bundleID)
         let errorPipe = Pipe()
         process.standardError = errorPipe
         process.standardOutput = Pipe()

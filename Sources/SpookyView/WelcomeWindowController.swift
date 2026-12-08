@@ -94,6 +94,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
         timer?.invalidate()
         refreshPermissions()
+        if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }
         activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshPermissions() }

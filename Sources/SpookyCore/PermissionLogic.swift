@@ -33,24 +33,8 @@ public enum PermissionLogic {
         !(screenRecordingGranted && accessibilityGranted)
     }
 
-    /// Privacy services the repair button may reset. Fixed list: the service name is
-    /// passed to `tccutil`, so nothing else is ever accepted.
-    public enum RepairService: String, Sendable {
-        case accessibility = "Accessibility"
-    }
-
-    /// Arguments for `/usr/bin/tccutil` that clear this app's entry for one service.
-    /// Returns nil when the bundle identifier is empty or has characters a bundle id cannot have.
-    public static func tccutilResetArguments(service: RepairService, bundleID: String) -> [String]? {
-        guard isValidBundleID(bundleID) else { return nil }
-        return ["reset", service.rawValue, bundleID]
-    }
-
-    static func isValidBundleID(_ id: String) -> Bool {
-        // A leading "-" would be read by tccutil as an option, and a bundle id has no reason to start with one.
-        guard !id.isEmpty, id.count <= 255, !id.hasPrefix("-"), !id.hasPrefix(".") else { return false }
-        return id.unicodeScalars.allSatisfy { scalar in
-            (scalar.value < 128) && (CharacterSet.alphanumerics.contains(scalar) || scalar == "." || scalar == "-")
-        }
+    /// Arguments for `/usr/bin/tccutil` that clear this app's Accessibility entry.
+    public static func accessibilityResetArguments(bundleID: String) -> [String] {
+        ["reset", "Accessibility", bundleID]
     }
 }
