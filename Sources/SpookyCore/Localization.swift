@@ -51,6 +51,8 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case welcomeTitle, welcomeText, setupAppsButton, openSettingsButton, doNotShowAgain
     case permissionsHeading, permissionScreenRecording, permissionAccessibility
     case permissionGranted, permissionNotGranted, permissionGrant, permissionsExplanation
+    case permissionStaleHint, permissionRepair, permissionRepairTitle, permissionRepairText
+    case permissionRepairDone, permissionRepairFailed
     // About panel
     case aboutBasedOn, aboutLicense, aboutOriginalCopyright, aboutModified, aboutSource, aboutSourceURL
     case aboutNoWarranty, aboutIdea, aboutViewLicense
@@ -163,6 +165,12 @@ public enum L10n {
         .permissionNotGranted: "Not granted",
         .permissionGrant: "Grant…",
         .permissionsExplanation: "macOS does not let one app change another app's window opacity, so this app draws what is behind a window on top of it. That needs Screen Recording; macOS shows its recording indicator while windows are see-through. Accessibility lets the hotkeys and window rules find the active window. After granting, quit and reopen the app.",
+        .permissionStaleHint: "Accessibility is switched on in System Settings but still shows as not granted? macOS may be holding an old entry from an earlier install of this app.",
+        .permissionRepair: "Repair…",
+        .permissionRepairTitle: "Repair the Accessibility permission?",
+        .permissionRepairText: "This removes this app's old Accessibility entry (nothing else) and asks macOS for permission again. Switch %@ on when asked, then quit and reopen the app.",
+        .permissionRepairDone: "The old entry was removed. Switch %@ on in the window that opens, then reopen the app.",
+        .permissionRepairFailed: "Could not repair the permission: %@",
 
         .aboutBasedOn: "A macOS port of Spooky View %@ for Windows.",
         .aboutLicense: "This application is licensed under the GNU GPL v3.0 or later.",
@@ -264,6 +272,12 @@ public enum L10n {
         .permissionNotGranted: "Niet toegestaan",
         .permissionGrant: "Toestaan…",
         .permissionsExplanation: "macOS laat een app de doorzichtigheid van vensters van andere apps niet aanpassen. Daarom tekent deze app wat achter een venster ligt bovenop dat venster. Daarvoor is schermopname nodig; macOS toont zijn opname-indicator zolang vensters doorzichtig zijn. Met toegankelijkheid vinden de sneltoetsen en vensterregels het actieve venster. Stop de app na het toestaan en open hem opnieuw.",
+        .permissionStaleHint: "Staat Toegankelijkheid aan in Systeeminstellingen maar blijft het 'Niet toegestaan'? Dan houdt macOS mogelijk een oud item van een eerdere installatie van deze app vast.",
+        .permissionRepair: "Herstellen…",
+        .permissionRepairTitle: "Toegankelijkheid herstellen?",
+        .permissionRepairText: "Hiermee wordt alleen het oude Toegankelijkheid-item van deze app verwijderd en vraagt macOS opnieuw om toestemming. Zet %@ aan wanneer erom gevraagd wordt, stop daarna de app en open hem opnieuw.",
+        .permissionRepairDone: "Het oude item is verwijderd. Zet %@ aan in het venster dat opent en open de app daarna opnieuw.",
+        .permissionRepairFailed: "Kon de toestemming niet herstellen: %@",
 
         .aboutBasedOn: "Een macOS-versie van Spooky View %@ voor Windows.",
         .aboutLicense: "Deze toepassing valt onder de GNU GPL v3.0-licentie of hoger.",

@@ -54,6 +54,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         buildMainMenu()
         buildStatusItem()
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
+                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshPermissionsItem() }
+        }
 
         engine = TransparencyEngine { [weak self] in self?.settings ?? Settings() }
         hotkeys = HotkeyManager { [weak self] action in self?.handleHotkey(action) }
@@ -159,10 +163,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        let missing = !Permissions.allGranted
-        permissionsItem.isHidden = !missing
-        permissionsSeparator.isHidden = !missing
+        refreshPermissionsItem()
         pauseItem.state = isPaused ? .on : .off
+    }
+
+    private func refreshPermissionsItem() {
+        let show = PermissionLogic.showPermissionsMenuItem(screenRecordingGranted: Permissions.screenRecordingGranted,
+                                                           accessibilityGranted: Permissions.accessibilityGranted)
+        permissionsItem.isHidden = !show
+        permissionsSeparator.isHidden = !show
     }
 
     /// Edit and Window menus so copy/paste and ⌘W work in the app's windows.
