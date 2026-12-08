@@ -72,6 +72,19 @@ Requirements: macOS 14 Sonoma or later, on Apple silicon or Intel (one universal
 
 ## Install
 
+**Option 1: Homebrew (coming with the tap).** Once the `thewyattbrocato/homebrew-tap`
+tap is published, this will be the one-line install:
+
+```sh
+brew install --cask thewyattbrocato/tap/spooky-view
+```
+
+The tap does not exist yet, so this command does not work today. The cask is already
+in this repository ([packaging/homebrew](packaging/homebrew/README.md)). It does not
+skip the Gatekeeper prompt: the app is not notarized, so steps 3 to 5 below still apply.
+
+**Option 2: Download the DMG** (works today):
+
 | # | Step |
 |---|---|
 | **1** | **Drag to Applications.** Open `SpookyView-1.0.0.dmg` and drag **SpookyView** to **Applications**. |
@@ -260,7 +273,9 @@ Sources/SpookyCore/    rules, opacity math, hotkey actions, settings store, upda
 Sources/SpookyView/    AppKit app: menu bar, windows, overlay engine, capture, hotkeys
 Tests/SpookyCoreTests/ unit tests (swift-testing)
 Assets/                original Spooky View icon (.ico) and logo (.svg)
-scripts/               build.sh, test.sh, make-icons.swift
+scripts/               build.sh, test.sh, make-icons.swift, update-cask.sh
+packaging/homebrew/    Homebrew cask (for the tap) and its notes
+.github/workflows/     CI (tests) and release (DMG, GitHub release, cask update)
 ```
 
 ## License
