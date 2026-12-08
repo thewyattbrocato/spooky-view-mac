@@ -46,9 +46,9 @@ Windows taskbar) and the Microsoft Store badge are not used.
 
 Name
 ----
-"Spooky View" is the name of the original author's program. This port may be
-distributed publicly as "Spooky View for Mac" only with the permission of the
-original author, Martijn van Antwerpen. The name is set in one place,
+"Spooky View" is the name of the original author's program. "Spooky View for
+Mac" is an unofficial port and is not made or endorsed by the original author,
+Martijn van Antwerpen. The name is set in one place,
 Sources/SpookyCore/AppInfo.swift (AppInfo.name).
 
 License and warranty

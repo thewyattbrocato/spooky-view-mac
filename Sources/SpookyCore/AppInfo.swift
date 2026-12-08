@@ -10,11 +10,8 @@
 
 import Foundation
 
-/// Identity of the app. `name` is the single place the product name is set.
-///
-/// The default name "Spooky View for Mac" must only be used for public
-/// distribution with the permission of the original author, Martijn van
-/// Antwerpen. Change it here (scripts/build.sh reads it from this file).
+/// Identity of the app. `name` is the single place the product name is set
+/// (scripts/build.sh reads it from this file).
 public enum AppInfo {
     /// The product name shown in the menu bar tooltip, windows, About panel and DMG.
     public static let name = "Spooky View for Mac"
@@ -26,7 +23,7 @@ public enum AppInfo {
     public static let upstreamVersion = "1.1.1"
 
     /// Where the update check asks for a newer version. `nil` disables the check
-    /// until the captain decides on a URL. The server must answer with JSON
+    /// until a URL is set. The server must answer with JSON
     /// `{"version", "download_url", "message", "update_available"}`, like upstream.
     public static let updateCheckURL: URL? = nil
 
