@@ -71,6 +71,18 @@ public protocol BundleInspector {
     func summary(of app: URL) -> BundleSummary?
 }
 
+public struct BundleReader: BundleInspector {
+    public init() {}
+    public func summary(of app: URL) -> BundleSummary? {
+        let plist = app.appendingPathComponent("Contents/Info.plist")
+        guard let data = try? Data(contentsOf: plist),
+              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let id = info["CFBundleIdentifier"] as? String,
+              let version = info["CFBundleShortVersionString"] as? String else { return nil }
+        return BundleSummary(identifier: id, version: version)
+    }
+}
+
 public protocol InstallFileSystem {
     func exists(_ url: URL) -> Bool
     func isWritableDirectory(_ url: URL) -> Bool

@@ -643,3 +643,27 @@ private final class FakeInspector: BundleInspector {
         #expect(!UpdateInstallLocation.canSelfReplace(bundleURL: URL(fileURLWithPath: "/repo/.build/debug")))
     }
 }
+
+@Suite struct BundleReaderTests {
+    private func writePlist(_ app: URL, id: String, version: String) throws {
+        let contents = app.appendingPathComponent("Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        let data = try PropertyListSerialization.data(
+            fromPropertyList: ["CFBundleIdentifier": id, "CFBundleShortVersionString": version], format: .xml, options: 0)
+        try data.write(to: contents.appendingPathComponent("Info.plist"))
+    }
+
+    @Test func rereadsTheBundleAfterItIsReplacedAtTheSamePath() throws {
+        let app = FileManager.default.temporaryDirectory.appendingPathComponent("BundleReaderTests-\(UUID().uuidString).app")
+        defer { try? FileManager.default.removeItem(at: app) }
+        try writePlist(app, id: "com.example.app", version: "1.1.0")
+        #expect(BundleReader().summary(of: app) == BundleSummary(identifier: "com.example.app", version: "1.1.0"))
+        try writePlist(app, id: "com.example.app", version: "1.2.0")
+        #expect(BundleReader().summary(of: app) == BundleSummary(identifier: "com.example.app", version: "1.2.0"))
+    }
+
+    @Test func missingOrIncompleteInfoPlistGivesNoSummary() throws {
+        let app = FileManager.default.temporaryDirectory.appendingPathComponent("BundleReaderTests-\(UUID().uuidString).app")
+        #expect(BundleReader().summary(of: app) == nil)
+    }
+}

@@ -57,14 +57,6 @@ struct HdiutilMounter: DiskImageMounter {
     }
 }
 
-struct BundleReader: BundleInspector {
-    func summary(of app: URL) -> BundleSummary? {
-        guard let bundle = Bundle(url: app), let id = bundle.bundleIdentifier,
-              let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String else { return nil }
-        return BundleSummary(identifier: id, version: version)
-    }
-}
-
 struct FileManagerInstallFS: InstallFileSystem {
     private var fm: FileManager { .default }
     func exists(_ url: URL) -> Bool { fm.fileExists(atPath: url.path) }
