@@ -7,7 +7,7 @@
 </picture>
 </a>
 
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-2f5d33)](LICENSE)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-3a7d44)](LICENSE)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-555)](#install)
 [![Latest release](https://img.shields.io/github/v/release/thewyattbrocato/spooky-view-mac?label=release)](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/thewyattbrocato/spooky-view-mac/total?label=downloads)](https://github.com/thewyattbrocato/spooky-view-mac/releases)
@@ -54,11 +54,12 @@ More detail, including always-on-top, is in [How it works on a Mac](#how-it-work
 ## Screenshots
 
 These are the app's own windows, rendered by its built-in `--self-test` mode with default settings (no
-screen-recording permission was needed).
+screen-recording permission was needed), once in the light and once in the dark macOS
+appearance; GitHub shows the one that matches your theme.
 
 | Setup | Welcome | Settings |
 |---|---|---|
-| ![Setup window: lists of apps and windows, an Enable transparency checkbox and sliders for active and inactive window opacity](docs/images/app-setup.png) | ![Welcome window showing the menu bar ghost and the two permissions with Grant buttons](docs/images/app-welcome.png) | ![Settings window with checkboxes for login, updates, full transparency, hotkeys and restore on pause, and the hotkey list](docs/images/app-settings.png) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app-setup-dark.png"><img src="docs/images/app-setup-light.png" alt="Setup window: lists of apps and windows, an Enable transparency checkbox and sliders for active and inactive window opacity"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app-welcome-dark.png"><img src="docs/images/app-welcome-light.png" alt="Welcome window showing the menu bar ghost and the two permissions with Grant buttons"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app-settings-dark.png"><img src="docs/images/app-settings-light.png" alt="Settings window with checkboxes for login, updates, full transparency, hotkeys and restore on pause, and the hotkey list"></picture> |
 
 Screenshots of the live see-through effect are not included yet; see
 [docs/screenshots](docs/screenshots/README.md).
@@ -71,6 +72,24 @@ from the latest release.
 Requirements: macOS 14 Sonoma or later, on Apple silicon or Intel (one universal app).
 
 ## Install
+
+### If macOS says it cannot check the app for malware
+
+Spooky View is a free, open source hobby port, so it is **not notarized by Apple**: that needs a paid
+Apple Developer membership, which this project does not have. The app is not hidden or modified; macOS
+simply cannot check it and shows a warning on the first launch. Either fix below allows it, and you
+only need one of them:
+
+1. **Open Anyway (no Terminal).** Open **System Settings › Privacy & Security**, scroll down to the
+   message about "SpookyView", click **Open Anyway** and confirm with your password.
+2. **One line in Terminal.** After you have copied the app to Applications, run this to remove the
+   download quarantine flag, then open the app normally:
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/SpookyView.app
+   ```
+
+### How to install
 
 **Option 1: Homebrew (coming with the tap).** Once the `thewyattbrocato/homebrew-tap`
 tap is published, this will be the one-line install:
@@ -115,6 +134,9 @@ Hotkeys are off by default: turn them on in Settings › **Enable hotkeys**. All
 
 **Why does macOS show the screen recording indicator?**
 To see what is behind a window, the app captures the screen with Apple's ScreenCaptureKit. macOS shows its recording indicator in the menu bar while any window is transparent, and may ask now and then whether the app may keep recording. The capture is only used to draw the overlay, and the source code is here for you to check.
+
+**macOS says it cannot check the app for malware. What do I do?**
+The app is free and not notarized by Apple (notarization needs a paid Apple Developer membership), so macOS cannot check it. Either open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**, or, after copying the app to Applications, run `xattr -dr com.apple.quarantine /Applications/SpookyView.app` in Terminal and open the app again.
 
 **Why do I need Open Anyway?**
 The app is only ad-hoc signed, not signed or notarized by Apple, so Gatekeeper blocks the first launch. **Open Anyway** (step 3) is the normal macOS way to allow it. You can read and build the complete source yourself.
