@@ -158,7 +158,19 @@ final class UpdateController {
                 try await updater.fetchVerifiedDMG(update)
                 try await Task.detached { try updater.install(update) }.value
                 updater.cleanUp()
-                try updater.relaunch()
+                do {
+                    try updater.relaunch()
+                } catch {
+                    let alert = NSAlert()
+                    alert.messageText = L10n.format(.updateRelaunchFailedTitle, update.version.description)
+                    alert.informativeText = L10n.string(.updateRelaunchFailedText)
+                    alert.icon = Icons.ghost
+                    alert.addButton(withTitle: L10n.string(.ok))
+                    NSApp.activate()
+                    alert.runModal()
+                    isUpdating = false
+                    return
+                }
                 NSApp.terminate(nil)
             } catch SelfUpdater.Failure.checksum {
                 updater.cleanUp()

@@ -61,6 +61,7 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case updateAvailableTitle, updateAvailableText, updateHomebrewNote, updateNow, updateLater
     case updateUpToDateTitle, updateUpToDateText, updateCheckFailed, updateChecksumFailed
     case updateFailedTitle, updateFailedText, updateOpenReleasePage, updateShowDownload
+    case updateRelaunchFailedTitle, updateRelaunchFailedText
     // Errors
     case errorTitle, errorSaveSettings, errorCorruptSettings, errorLoginItem
 }
@@ -199,6 +200,8 @@ public enum L10n {
         .updateChecksumFailed: "The download did not match its published checksum, so it was not installed. Try again later.",
         .updateFailedTitle: "The update could not be installed automatically",
         .updateFailedText: "Nothing was changed. Download the update from the release page and drag the new app into Applications. Details: %@",
+        .updateRelaunchFailedTitle: "Updated to version %@",
+        .updateRelaunchFailedText: "The new version is installed, but it could not be reopened automatically. Quit and reopen Spooky View to finish.",
         .updateOpenReleasePage: "Open Release Page",
         .updateShowDownload: "Show Download",
 
@@ -318,6 +321,8 @@ public enum L10n {
         .updateChecksumFailed: "De download kwam niet overeen met de gepubliceerde controlesom en is niet geïnstalleerd. Probeer het later opnieuw.",
         .updateFailedTitle: "De update kon niet automatisch worden geïnstalleerd",
         .updateFailedText: "Er is niets gewijzigd. Download de update van de releasepagina en sleep de nieuwe app naar Programma’s. Details: %@",
+        .updateRelaunchFailedTitle: "Bijgewerkt naar versie %@",
+        .updateRelaunchFailedText: "De nieuwe versie is geïnstalleerd, maar kon niet automatisch opnieuw worden geopend. Sluit Spooky View af en open het opnieuw om af te ronden.",
         .updateOpenReleasePage: "Releasepagina openen",
         .updateShowDownload: "Download tonen",
 
