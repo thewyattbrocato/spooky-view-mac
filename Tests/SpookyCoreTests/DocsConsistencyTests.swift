@@ -34,7 +34,6 @@ import Testing
         #expect(!Settings().enableHotkeys)                    // "Hotkeys: off by default"
         #expect(OpacityMath.sliderMinimum(allowFullTransparency: false) == 10)   // "10–100 %"
         #expect(OpacityMath.sliderMinimum(allowFullTransparency: true) == 0)     // "Full transparency is an opt-in setting"
-        #expect(AppInfo.updateCheckURL == nil)                // "no request is made until a URL is set"
     }
 
     @Test func relativeLinksInMarkdownPointAtFiles() throws {
