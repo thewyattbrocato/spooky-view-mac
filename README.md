@@ -249,7 +249,8 @@ this without needing Screen Recording, never saves settings, and quits.
 
 Verified on the build Mac (macOS 26.7.3, Apple silicon, without Screen Recording permission):
 
-- 36 unit tests pass. They cover rule matching, opacity and slider math, the hotkey
+- The unit and property tests pass. They cover rule matching (including the
+  compiled fast path against a reference matcher), opacity and slider math, the hotkey
   steps, settings persistence (including old or corrupt data), the update-check
   request and decision, and that every English and Dutch string exists.
 - `scripts/build.sh` produces a universal (arm64 + x86_64) app and a DMG. `codesign --verify --strict` passes.
@@ -272,9 +273,10 @@ Run the manual checklist above to check these.
 ## Project layout
 
 ```
-Sources/SpookyCore/    rules, opacity math, hotkey actions, settings store, update check, en/nl text (tested)
+Sources/SpookyCore/    rules (with compiled lookup), opacity math, hotkey actions, settings store, update check, en/nl text (tested)
 Sources/SpookyView/    AppKit app: menu bar, windows, overlay engine, capture, hotkeys
-Tests/SpookyCoreTests/ unit tests (swift-testing)
+Tests/SpookyCoreTests/ unit and property tests (swift-testing)
+Benchmarks/            SpookyBench, a rule-matching benchmark executable
 Assets/                original Spooky View icon (.ico) and logo (.svg)
 scripts/               build.sh, test.sh, make-icons.swift, update-cask.sh
 packaging/homebrew/    Homebrew cask (for the tap) and its notes
