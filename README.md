@@ -12,7 +12,7 @@
 [![Latest release](https://img.shields.io/github/v/release/thewyattbrocato/spooky-view-mac?label=release)](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/thewyattbrocato/spooky-view-mac/total?label=downloads)](https://github.com/thewyattbrocato/spooky-view-mac/releases)
 
-**[⬇ Download SpookyView-1.0.1.dmg](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)** · Apple silicon and Intel · macOS 14 Sonoma or later
+**[⬇ Download SpookyView-1.1.0.dmg](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)** · Apple silicon and Intel · macOS 14 Sonoma or later
 
 </div>
 
@@ -66,7 +66,7 @@ Screenshots of the live see-through effect are not included yet; see
 
 ## Download
 
-**[Download SpookyView-1.0.1.dmg](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)**
+**[Download SpookyView-1.1.0.dmg](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)**
 from the latest release.
 
 Requirements: macOS 14 Sonoma or later, on Apple silicon or Intel (one universal app).
@@ -106,7 +106,7 @@ skip the Gatekeeper prompt: the app is not notarized, so steps 3 to 5 below stil
 
 | # | Step |
 |---|---|
-| **1** | **Drag to Applications.** Open `SpookyView-1.0.1.dmg` and drag **SpookyView** to **Applications**. |
+| **1** | **Drag to Applications.** Open `SpookyView-1.1.0.dmg` and drag **SpookyView** to **Applications**. |
 | **2** | **Open it.** Open SpookyView from Applications. macOS refuses because the app is not signed by Apple; click **Done**. |
 | **3** | **Open Anyway.** Open **System Settings › Privacy & Security**, scroll down to the message about "SpookyView", click **Open Anyway** and confirm with your password. |
 | **4** | **Grant two permissions.** The welcome window's **Grant…** buttons open the right place in System Settings › Privacy & Security.<br>• **Screen & System Audio Recording**: required. Turn on **Spooky View for Mac** (add it with **+** from Applications if it is not listed).<br>• **Accessibility**: recommended. Needed for the hotkeys and for window-type rules. |
@@ -117,6 +117,46 @@ Then click the ghost › **Open…**, select **[All other apps]** or add an app,
 
 The disk image also holds `LICENSE.txt`, `NOTICE.txt`, this README and the complete
 source code (`Source/SpookyView-<version>-source.tar.gz`).
+
+## Updates
+
+The app updates itself. Menu bar ghost › **Check for Updates…** asks right away; it also
+checks in the background when it starts and then at most once a day.
+
+- **How it finds an update.** One unauthenticated request to GitHub's public API,
+  `https://api.github.com/repos/thewyattbrocato/spooky-view-mac/releases/latest`, plus the
+  download itself. Nothing else is sent: no account, no identifier, no usage data; the
+  only thing about the app in the request is its name and version in the User-Agent
+  (`SpookyViewMac/1.1.0`). Pre-releases and drafts are ignored. If you are offline, GitHub
+  is rate limiting or the answer is unusable, the background check stays silent and
+  tries again later.
+- **What you see.** When a newer version exists, **Update to <version>…** appears at the top
+  of the menu and one alert is shown, once per version. Choose **Update Now** (or the menu
+  item) to install it; **Later** keeps the menu item.
+- **What one click does.** The app downloads `SpookyView-<version>.dmg` and its `.sha256`
+  file from the release, refuses to go on if the SHA-256 does not match, mounts the disk
+  image read-only, checks that the app inside has this app's bundle identifier and the
+  announced version, copies it next to the installed app (usually in **Applications**),
+  swaps the two in one atomic step, removes the `com.apple.quarantine` flag from the installed app (the download is made by the app itself, so it carries none, and this clears it in any case; otherwise macOS would block the ad-hoc signed app with "Apple cannot check it for malware"), unmounts and deletes the download, and reopens the
+  app. The old copy is kept hidden beside it until the new one has started, so you are
+  never left without an app. If anything fails before the swap, nothing has changed.
+- **When it cannot replace the app.** If the folder is not writable (for example the app
+  runs from a disk image or another user's folder), the app says so, opens the release page
+  and can show the downloaded disk image in Finder, so you can drag the new app in yourself.
+- **Turn it off.** Settings › **Do not check for updates automatically**. With it on, the app
+  never contacts GitHub by itself; **Check for Updates…** still works when you ask.
+- **Homebrew.** The cask declares `auto_updates true`, so `brew upgrade` leaves a
+  self-updating app alone unless you use `brew upgrade --cask --greedy`. If this copy was
+  installed with Homebrew, the update alert says so: `brew upgrade --cask spooky-view`
+  works too. Either way you end up with the same app.
+- **Permissions after an update.** The app is only ad-hoc signed, so macOS may treat the
+  new build as a different app and drop its Accessibility or Screen Recording permission.
+  This cannot be avoided without an Apple Developer ID signature. After an update the app
+  checks both permissions; if either is missing it opens the welcome window with the
+  **Grant…** buttons and the **Repair…** button for Accessibility (see the FAQ below). If both
+  are still granted, nothing is shown.
+
+How the install swap is tested by hand: [docs/update-test-plan.md](docs/update-test-plan.md).
 
 ## Keyboard shortcuts
 
@@ -144,8 +184,8 @@ The app is only ad-hoc signed, not signed or notarized by Apple, so Gatekeeper b
 **Apple silicon or Intel?**
 Both. The release is a universal app (arm64 and x86_64) for macOS 14 or later.
 
-**I installed a new version and the permissions stopped working.**
-macOS ties both permissions to this exact build. Remove the old entries with **−** in System Settings › Privacy & Security and grant them again.
+**I updated and the permissions stopped working.**
+macOS ties both permissions to this exact build. After an update the app opens the welcome window when one is missing; use **Grant…** and **Repair…** there, or remove the old entries with **−** in System Settings › Privacy & Security and grant them again.
 
 **The welcome window says Accessibility is "Not granted", but it is switched on in System Settings.**
 The app is only ad-hoc signed, so macOS can keep a switched-on entry that belongs to an earlier install and no longer matches this build. The switch looks on, but macOS does not trust this copy. The app checks Accessibility with a real call, not only the system flag, so it shows **Not granted** when the permission does not actually work. Click **Repair…** in the welcome window. It removes only this app's Accessibility entry (it runs `tccutil reset Accessibility org.spookyviewformac.SpookyView`) and asks macOS again. Switch the new entry on, then quit and reopen the app. If Screen & System Audio Recording shows **Not granted** while it is on, quit and reopen the app first; if that does not help, remove the entry with **−**, add the app again, and reopen it. The **Grant Permissions…** menu item disappears once both checks pass.
@@ -186,7 +226,7 @@ order (up to 0.1 s).
 | Always on top (per app or window, never global) | Same rule; shown as a floating live copy (see above) |
 | Pause; "Restore windows on pause" | Same. Without "restore", existing overlays keep following their windows but are frozen |
 | Start at login (Run key) | SMAppService (System Settings › General › Login Items) |
-| Update check against the author's server | Same request format, but `AppInfo.updateCheckURL` is `nil`, so no request is made until a URL is set |
+| Update check against the author's server | Checks this project's public GitHub releases and can install the update in one click (see Updates) |
 | Registry | UserDefaults (`~/Library/Preferences/<bundle id>.plist`, one JSON document) |
 
 Hotkeys are off by default (Settings › Enable hotkeys). They act on the active
@@ -273,8 +313,9 @@ Verified on the build Mac (macOS 26.7.3, Apple silicon, without Screen Recording
 
 - The unit and property tests pass. They cover rule matching (including the
   compiled fast path against a reference matcher), opacity and slider math, the hotkey
-  steps, settings persistence (including old or corrupt data), the update-check
-  request and decision, and that every English and Dutch string exists.
+  steps, settings persistence (including old or corrupt data), the update logic (version
+  comparison, release parsing, the request, the daily schedule, checksums and the install
+  swap against fake disk and file system) and that every English and Dutch string exists.
 - `scripts/build.sh` produces a universal (arm64 + x86_64) app and a DMG. `codesign --verify --strict` passes.
 - The app launches and adds one menu bar item. On macOS 26 the item is hosted by
   Control Center: its window appears when the app starts and disappears when it quits.
@@ -287,16 +328,16 @@ Not verified, because Screen Recording cannot be granted from the build session:
 - The overlay itself: how it looks, input pass-through, lining up during drags and
   focus changes, always on top, CPU use, and behaviour with Spaces, full-screen apps
   and Mission Control.
-- The hotkeys acting on real windows, the launch-at-login toggle, and the update dialog
-  (there is no server).
+- The hotkeys acting on real windows, the launch-at-login toggle, and the real update
+  (download, mount, swap and relaunch; see [docs/update-test-plan.md](docs/update-test-plan.md)).
 
 Run the manual checklist above to check these.
 
 ## Project layout
 
 ```
-Sources/SpookyCore/    rules (with compiled lookup), opacity math, hotkey actions, settings store, update check, en/nl text (tested)
-Sources/SpookyView/    AppKit app: menu bar, windows, overlay engine, capture, hotkeys
+Sources/SpookyCore/    rules (with compiled lookup), opacity math, hotkey actions, settings store, update check and install logic, en/nl text (tested)
+Sources/SpookyView/    AppKit app: menu bar, windows, overlay engine, capture, hotkeys, self-update
 Tests/SpookyCoreTests/ unit and property tests (swift-testing)
 Benchmarks/            SpookyBench, a rule-matching benchmark executable
 Assets/                original Spooky View icon (.ico) and logo (.svg)

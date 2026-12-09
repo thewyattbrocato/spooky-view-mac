@@ -17,15 +17,19 @@ public enum AppInfo {
     public static let name = "Spooky View for Mac"
 
     /// Marketing version of the Mac port (scripts/build.sh reads it from this file).
-    public static let version = "1.0.1"
+    public static let version = "1.1.0"
 
     /// The upstream Windows release this port follows.
     public static let upstreamVersion = "1.1.1"
 
-    /// Where the update check asks for a newer version. `nil` disables the check
-    /// until a URL is set. The server must answer with JSON
-    /// `{"version", "download_url", "message", "update_available"}`, like upstream.
-    public static let updateCheckURL: URL? = nil
+    /// The public GitHub repository (owner/name) whose releases carry the updates.
+    public static let repository = "thewyattbrocato/spooky-view-mac"
+
+    /// The only server the update check talks to: GitHub's latest-release endpoint.
+    public static let latestReleaseAPIURL = URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!
+
+    /// Where to send people when an update cannot be installed automatically.
+    public static let releasesPageURL = URL(string: "https://github.com/\(repository)/releases/latest")!
 
     /// Public location of the source code, shown in the About panel when set.
     /// The disk image always contains the full source in its "Source" folder.
