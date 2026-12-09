@@ -161,6 +161,7 @@ final class UpdateController {
                 do {
                     try updater.relaunch()
                 } catch {
+                    SelfUpdater.finishUpdate()
                     let alert = NSAlert()
                     alert.messageText = L10n.format(.updateRelaunchFailedTitle, update.version.description)
                     alert.informativeText = L10n.string(.updateRelaunchFailedText)
