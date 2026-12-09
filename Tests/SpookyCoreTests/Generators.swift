@@ -57,7 +57,6 @@ enum Gen {
             s.apps.append(app) // duplicates (also differing in case) are allowed on purpose
         }
         s.allowFullTransparency = Bool.random(using: &rng)
-        s.skippedVersion = Bool.random(using: &rng) ? string(&rng, maxParts: 2) : nil
         return s
     }
 
