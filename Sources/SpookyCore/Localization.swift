@@ -59,7 +59,7 @@ public enum L10nKey: String, CaseIterable, Sendable {
     // Update dialog
     case updateTitle, updateDownload, updateSkipVersion
     // Errors
-    case errorTitle, errorSaveSettings, errorCorruptSettings, errorLoginItem, paused
+    case errorTitle, errorSaveSettings, errorCorruptSettings, errorLoginItem
 }
 
 public enum L10n {
@@ -190,7 +190,6 @@ public enum L10n {
         .errorSaveSettings: "Could not save settings. Modifications are not stored.",
         .errorCorruptSettings: "The stored settings could not be read. Default settings are used.",
         .errorLoginItem: "Could not change the login item: %@",
-        .paused: "Paused",
     ]
 
     static let dutch: [L10nKey: String] = [
@@ -297,6 +296,5 @@ public enum L10n {
         .errorSaveSettings: "Kon instellingen niet opslaan. Wijzigingen zijn niet opgeslagen.",
         .errorCorruptSettings: "De opgeslagen instellingen konden niet worden gelezen. Standaardinstellingen worden gebruikt.",
         .errorLoginItem: "Kon het inloggen-onderdeel niet aanpassen: %@",
-        .paused: "Gepauzeerd",
     ]
 }

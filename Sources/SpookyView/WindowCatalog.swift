@@ -65,7 +65,6 @@ enum WindowCatalog {
 struct AppIdentity {
     let appID: String
     let name: String
-    let isRegularApp: Bool
 
     static func of(pid: pid_t) -> AppIdentity? {
         guard let app = NSRunningApplication(processIdentifier: pid) else { return nil }
@@ -75,7 +74,7 @@ struct AppIdentity {
     static func of(_ app: NSRunningApplication) -> AppIdentity {
         let id = app.bundleIdentifier ?? app.executableURL?.lastPathComponent ?? "pid-\(app.processIdentifier)"
         let name = app.localizedName ?? app.executableURL?.deletingPathExtension().lastPathComponent ?? id
-        return AppIdentity(appID: id, name: name, isRegularApp: app.activationPolicy == .regular)
+        return AppIdentity(appID: id, name: name)
     }
 
     /// Running processes that belong to an app ID (bundle id or executable name).

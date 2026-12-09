@@ -25,6 +25,8 @@ final class TransparencyEngine {
     private var sessions: [CGWindowID: OverlaySession] = [:]
     private var timer: Timer?
     private let identities = AppIdentityCache()
+    /// Rules compiled from the last settings seen; rebuilt only when they change.
+    private var compiled: (settings: Settings, rules: CompiledRules)?
     private var subroles: [CGWindowID: String] = [:]
     private var content: SCShareableContent?
     private var contentRequestInFlight = false
@@ -35,9 +37,6 @@ final class TransparencyEngine {
     /// While paused no new windows are changed and opacity is frozen; existing
     /// overlays keep following their windows unless they were restored.
     private(set) var isPaused = false
-
-    /// Number of windows currently shown transparent or on top.
-    var activeCount: Int { sessions.count }
 
     init(settingsProvider: @escaping () -> Settings) {
         self.settingsProvider = settingsProvider
@@ -106,6 +105,13 @@ final class TransparencyEngine {
         let focusedID = targets.first(where: { $0.pid == frontPID })?.id
         let mouseDown = (NSEvent.pressedMouseButtons & 1) != 0
         let settings = settingsProvider()
+        let rules: CompiledRules
+        if let cached = compiled, cached.settings == settings {
+            rules = cached.rules
+        } else {
+            rules = CompiledRules(settings)
+            compiled = (settings, rules)
+        }
         var seen = Set<CGWindowID>()
         var created = false
 
@@ -130,12 +136,12 @@ final class TransparencyEngine {
 
             guard let identity = identities.identity(for: target.pid) else { continue }
             var subrole: String?
-            if RuleMatcher.needsSubrole(in: settings, appID: identity.appID) {
+            if rules.needsSubrole(appID: identity.appID) {
                 subrole = self.subrole(for: target)
             }
             let window = WindowIdentity(appID: identity.appID, subrole: subrole, title: target.title)
             let isFocused = target.id == focusedID
-            let effect = RuleMatcher.effect(in: settings, for: window, isFocused: isFocused)
+            let effect = rules.effect(for: window, isFocused: isFocused)
 
             if effect.isNeutral {
                 if let existing {

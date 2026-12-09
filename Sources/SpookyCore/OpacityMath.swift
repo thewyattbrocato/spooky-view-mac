@@ -19,8 +19,6 @@ import Foundation
 public enum OpacityMath {
     /// Slider positions run 0...100 where 100 is opaque.
     public static let sliderMaximum = 100
-    /// One hotkey press changes alpha by this much (~6%).
-    public static let hotkeyStep = 16
 
     /// Lowest slider position: 10 normally, 0 with "Allow full transparency".
     public static func sliderMinimum(allowFullTransparency: Bool) -> Int {

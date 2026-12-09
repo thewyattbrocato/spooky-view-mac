@@ -38,6 +38,9 @@ public struct UpdateResponse: Codable, Equatable, Sendable {
 }
 
 public enum UpdateCheck {
+    private static let unreserved = CharacterSet(charactersIn:
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+
     /// Builds the request URL:
     /// `<base>?version=<v>&language=<xx-YY>&arch=<arm64|x86_64>&packaging=dmg`.
     /// Returns nil when no base URL is configured.
@@ -48,7 +51,14 @@ public enum UpdateCheck {
         items.append(URLQueryItem(name: "language", value: language))
         items.append(URLQueryItem(name: "arch", value: arch))
         items.append(URLQueryItem(name: "packaging", value: "dmg"))
-        components.queryItems = items
+        // URLComponents leaves "+" as is, which servers read as a space, so the
+        // query is encoded here: only unreserved characters stay literal.
+        func encode(_ text: String) -> String {
+            text.addingPercentEncoding(withAllowedCharacters: unreserved) ?? text
+        }
+        components.percentEncodedQuery = items
+            .map { item in item.value.map { encode(item.name) + "=" + encode($0) } ?? encode(item.name) }
+            .joined(separator: "&")
         return components.url
     }
 
@@ -63,10 +73,11 @@ public enum UpdateCheck {
         return response.version != skippedVersion
     }
 
-    /// The download link, only when it is an http(s) URL.
+    /// The download link, only when it is an http(s) URL with a host.
     public static func safeDownloadURL(_ response: UpdateResponse) -> URL? {
         guard let text = response.downloadURL, let url = URL(string: text),
-              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else { return nil }
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = url.host(percentEncoded: false), !host.isEmpty else { return nil }
         return url
     }
 }
