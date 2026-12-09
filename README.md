@@ -7,7 +7,7 @@
 </picture>
 </a>
 
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-2f5d33)](LICENSE)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-3a7d44)](LICENSE)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-555)](#install)
 [![Latest release](https://img.shields.io/github/v/release/thewyattbrocato/spooky-view-mac?label=release)](https://github.com/thewyattbrocato/spooky-view-mac/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/thewyattbrocato/spooky-view-mac/total?label=downloads)](https://github.com/thewyattbrocato/spooky-view-mac/releases)
@@ -54,11 +54,12 @@ More detail, including always-on-top, is in [How it works on a Mac](#how-it-work
 ## Screenshots
 
 These are the app's own windows, rendered by its built-in `--self-test` mode with default settings (no
-screen-recording permission was needed).
+screen-recording permission was needed), once in the light and once in the dark macOS
+appearance; GitHub shows the one that matches your theme.
 
 | Setup | Welcome | Settings |
 |---|---|---|
-| ![Setup window: lists of apps and windows, an Enable transparency checkbox and sliders for active and inactive window opacity](docs/images/app-setup.png) | ![Welcome window showing the menu bar ghost and the two permissions with Grant buttons](docs/images/app-welcome.png) | ![Settings window with checkboxes for login, updates, full transparency, hotkeys and restore on pause, and the hotkey list](docs/images/app-settings.png) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app-setup-dark.png"><img src="docs/images/app-setup-light.png" alt="Setup window: lists of apps and windows, an Enable transparency checkbox and sliders for active and inactive window opacity"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app-welcome-dark.png"><img src="docs/images/app-welcome-light.png" alt="Welcome window showing the menu bar ghost and the two permissions with Grant buttons"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app-settings-dark.png"><img src="docs/images/app-settings-light.png" alt="Settings window with checkboxes for login, updates, full transparency, hotkeys and restore on pause, and the hotkey list"></picture> |
 
 Screenshots of the live see-through effect are not included yet; see
 [docs/screenshots](docs/screenshots/README.md).
