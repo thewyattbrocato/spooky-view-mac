@@ -348,73 +348,9 @@ func forAllThrowing(count: Int = 300, _ body: (inout SplitMix64, UInt64) throws 
     }
 }
 
-// MARK: - Update check
-
-@Suite struct UpdateCheckInvariantTests {
-    @Test func requestURLCarriesEveryValueExactly() throws {
-        try forAllThrowing(count: 400) { rng, seed in
-            let junk = ["&", "=", "+", " ", "%", "#", "?", "é", "a", "1", ".", "/", ";", "日"]
-            func value() -> String { (0..<Int.random(in: 1...5, using: &rng)).map { _ in junk.randomElement(using: &rng)! }.joined() }
-            let v = value(), l = value(), a = value()
-            let url = try #require(UpdateCheck.requestURL(base: URL(string: "https://example.com/status"), version: v, language: l, arch: a))
-            // Decode the way a server decodes a query string: '+' is a space only
-            // if the client wrote it as one, so a literal '+' must be percent-encoded.
-            let query = try #require(url.query(percentEncoded: true))
-            var decoded: [String: String] = [:]
-            for pair in query.split(separator: "&", omittingEmptySubsequences: false) {
-                let kv = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-                #expect(kv.count == 2, "seed \(seed): \(query)")
-                guard kv.count == 2 else { continue }
-                decoded[String(kv[0])] = String(kv[1]).replacingOccurrences(of: "+", with: " ").removingPercentEncoding
-            }
-            #expect(decoded["version"] == v && decoded["language"] == l && decoded["arch"] == a && decoded["packaging"] == "dmg",
-                    "seed \(seed): \(query)")
-        }
-    }
-
-    @Test func downloadURLIsOnlyEverAWebURLWithAHost() {
-        let samples = ["https://example.com/d.dmg", "http://example.com", "HTTPS://EXAMPLE.COM", "https:", "http:", "https://", "https:///x",
-                       "https:foo", "http:/x", "file:///etc/passwd", "javascript:alert(1)", "ftp://x/y", "", " https://example.com", "//example.com",
-                       "data:text/html,hi", "https://exa mple.com"]
-        for text in samples {
-            let r = UpdateResponse(version: "1", downloadURL: text, message: nil, updateAvailable: true)
-            if let url = UpdateCheck.safeDownloadURL(r) {
-                #expect(["http", "https"].contains(url.scheme?.lowercased() ?? ""), "\(text.debugDescription)")
-                #expect(!(url.host(percentEncoded: false) ?? "").isEmpty, "a download link without a host is not openable: \(text.debugDescription)")
-            }
-        }
-    }
-
-    @Test func shouldNotifyOnlyWhenAvailableAndNotSkipped() {
-        for available in [true, false] {
-            for skipped in [nil, "1", "2"] as [String?] {
-                let r = UpdateResponse(version: "1", downloadURL: nil, message: nil, updateAvailable: available)
-                #expect(UpdateCheck.shouldNotify(r, skippedVersion: skipped) == (available && skipped != "1"))
-            }
-        }
-    }
-}
-
 // MARK: - Regression examples for bugs found by the properties above
 
 @Suite struct FoundBugRegressionTests {
-    /// Found by requestURLCarriesEveryValueExactly: URLComponents left "+" literal,
-    /// which a server decodes as a space ("1.0+beta" arrived as "1.0 beta").
-    @Test func plusAndReservedCharactersSurviveInTheUpdateQuery() throws {
-        let url = try #require(UpdateCheck.requestURL(base: URL(string: "https://example.com/s"),
-                                                      version: "1.0+beta&x=1", language: "en-US", arch: "arm64"))
-        #expect(url.absoluteString == "https://example.com/s?version=1.0%2Bbeta%26x%3D1&language=en-US&arch=arm64&packaging=dmg")
-    }
-
-    /// Found by downloadURLIsOnlyEverAWebURLWithAHost: "https:" and "http:foo" parse
-    /// with scheme https/http but no host, and were accepted as download links.
-    @Test func downloadLinksWithoutAHostAreRejected() {
-        for text in ["https:", "http:foo", "https://", "https:///x"] {
-            let r = UpdateResponse(version: "1", downloadURL: text, message: nil, updateAvailable: true)
-            #expect(UpdateCheck.safeDownloadURL(r) == nil, "\(text)")
-        }
-    }
-
     /// Found by the differential test while optimising: Swift treats CR LF as one
     /// Character, so a rule "\r" does not match a title "\r\n". The fast path must agree.
     @Test func crlfIsOneCharacterForTitleRules() {

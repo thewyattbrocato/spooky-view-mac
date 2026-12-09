@@ -30,6 +30,7 @@ public enum Language: String, CaseIterable, Sendable {
 public enum L10nKey: String, CaseIterable, Sendable {
     // Menu bar menu
     case menuOpen, menuSettings, menuIntroduction, menuAbout, menuPause, menuQuit, menuPermissions
+    case menuUpdateTo, menuCheckForUpdates, menuUpdating
     case tooltipPaused
     // Setup window
     case setupApps, setupWindows, add, remove, allOtherApps, allOtherWindows
@@ -57,7 +58,10 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case aboutBasedOn, aboutLicense, aboutOriginalCopyright, aboutModified, aboutSource, aboutSourceURL
     case aboutNoWarranty, aboutIdea, aboutViewLicense
     // Update dialog
-    case updateTitle, updateDownload, updateSkipVersion
+    case updateAvailableTitle, updateAvailableText, updateHomebrewNote, updateNow, updateLater
+    case updateUpToDateTitle, updateUpToDateText, updateCheckFailed, updateChecksumFailed
+    case updateFailedTitle, updateFailedText, updateOpenReleasePage, updateShowDownload
+    case updateRelaunchFailedTitle, updateRelaunchFailedText
     // Errors
     case errorTitle, errorSaveSettings, errorCorruptSettings, errorLoginItem
 }
@@ -94,6 +98,9 @@ public enum L10n {
         .menuPause: "Pause",
         .menuQuit: "Quit %@",
         .menuPermissions: "Grant Permissions…",
+        .menuUpdateTo: "Update to %@…",
+        .menuCheckForUpdates: "Check for Updates…",
+        .menuUpdating: "Updating…",
         .tooltipPaused: "%@ - Paused",
 
         .setupApps: "Apps",
@@ -138,7 +145,7 @@ public enum L10n {
 
         .settingsTitle: "Settings",
         .settingLaunchAtLogin: "Start program when this user logs in",
-        .settingDisableUpdateCheck: "Do not check for updates on start",
+        .settingDisableUpdateCheck: "Do not check for updates automatically",
         .settingSkipWelcome: "Do not show welcome window on startup",
         .settingAllowFullTransparency: "Allow full transparency",
         .settingEnableHotkeys: "Enable hotkeys",
@@ -165,7 +172,7 @@ public enum L10n {
         .permissionNotGranted: "Not granted",
         .permissionGrant: "Grant…",
         .permissionsExplanation: "macOS does not let one app change another app's window opacity, so this app draws what is behind a window on top of it. That needs Screen Recording; macOS shows its recording indicator while windows are see-through. Accessibility lets the hotkeys and window rules find the active window. After granting, quit and reopen the app.",
-        .permissionStaleHint: "Accessibility is switched on in System Settings but still shows as not granted? macOS may be holding an old entry from an earlier install of this app.",
+        .permissionStaleHint: "Accessibility is switched on in System Settings but still shows as not granted? macOS may be holding an old entry from an earlier install or update of this app.",
         .permissionRepair: "Repair…",
         .permissionRepairTitle: "Repair the Accessibility permission?",
         .permissionRepairText: "This removes this app's old Accessibility entry (nothing else) and asks macOS for permission again. Switch %@ on when asked, then quit and reopen the app.",
@@ -182,9 +189,21 @@ public enum L10n {
         .aboutIdea: "Based on an idea by Mikey",
         .aboutViewLicense: "View the license",
 
-        .updateTitle: "%@ update available",
-        .updateDownload: "Download",
-        .updateSkipVersion: "Skip version",
+        .updateAvailableTitle: "Version %@ is available",
+        .updateAvailableText: "You have version %@. Update now to download it, check it and install it for you. The app restarts afterwards, and macOS may ask for the Screen Recording and Accessibility permissions again. Updates come from the project’s GitHub releases and are verified by checksum only. The app is not Apple-notarized, so macOS does not re-check updated builds.",
+        .updateHomebrewNote: "This copy was installed with Homebrew. Running “brew upgrade --cask spooky-view” also updates it.",
+        .updateNow: "Update Now",
+        .updateLater: "Later",
+        .updateUpToDateTitle: "You’re up to date",
+        .updateUpToDateText: "Version %@ is the latest version.",
+        .updateCheckFailed: "Could not check for updates. Check your internet connection or try again later.",
+        .updateChecksumFailed: "The download did not match its published checksum, so it was not installed. Try again later.",
+        .updateFailedTitle: "The update could not be installed automatically",
+        .updateFailedText: "Nothing was changed. Download the update from the release page and drag the new app into Applications. Details: %@",
+        .updateRelaunchFailedTitle: "Updated to version %@",
+        .updateRelaunchFailedText: "The new version is installed, but it could not be reopened automatically. Quit and reopen Spooky View to finish.",
+        .updateOpenReleasePage: "Open Release Page",
+        .updateShowDownload: "Show Download",
 
         .errorTitle: "Error",
         .errorSaveSettings: "Could not save settings. Modifications are not stored.",
@@ -200,6 +219,9 @@ public enum L10n {
         .menuPause: "Pauzeren",
         .menuQuit: "Stop %@",
         .menuPermissions: "Rechten verlenen…",
+        .menuUpdateTo: "Updaten naar %@…",
+        .menuCheckForUpdates: "Zoeken naar updates…",
+        .menuUpdating: "Bezig met updaten…",
         .tooltipPaused: "%@ - Gepauzeerd",
 
         .setupApps: "Apps",
@@ -244,7 +266,7 @@ public enum L10n {
 
         .settingsTitle: "Instellingen",
         .settingLaunchAtLogin: "Start programma bij aanmelden",
-        .settingDisableUpdateCheck: "Geen controle op updates bij starten",
+        .settingDisableUpdateCheck: "Niet automatisch op updates controleren",
         .settingSkipWelcome: "Toon welkomstvenster niet bij opstarten",
         .settingAllowFullTransparency: "Volledig transparant toestaan",
         .settingEnableHotkeys: "Sneltoetsen inschakelen",
@@ -271,7 +293,7 @@ public enum L10n {
         .permissionNotGranted: "Niet toegestaan",
         .permissionGrant: "Toestaan…",
         .permissionsExplanation: "macOS laat een app de doorzichtigheid van vensters van andere apps niet aanpassen. Daarom tekent deze app wat achter een venster ligt bovenop dat venster. Daarvoor is schermopname nodig; macOS toont zijn opname-indicator zolang vensters doorzichtig zijn. Met toegankelijkheid vinden de sneltoetsen en vensterregels het actieve venster. Stop de app na het toestaan en open hem opnieuw.",
-        .permissionStaleHint: "Staat Toegankelijkheid aan in Systeeminstellingen maar blijft het 'Niet toegestaan'? Dan houdt macOS mogelijk een oud item van een eerdere installatie van deze app vast.",
+        .permissionStaleHint: "Staat Toegankelijkheid aan in Systeeminstellingen maar blijft het 'Niet toegestaan'? Dan houdt macOS mogelijk een oud item van een eerdere installatie of update van deze app vast.",
         .permissionRepair: "Herstellen…",
         .permissionRepairTitle: "Toegankelijkheid herstellen?",
         .permissionRepairText: "Hiermee wordt alleen het oude Toegankelijkheid-item van deze app verwijderd en vraagt macOS opnieuw om toestemming. Zet %@ aan wanneer erom gevraagd wordt, stop daarna de app en open hem opnieuw.",
@@ -288,9 +310,21 @@ public enum L10n {
         .aboutIdea: "Gebaseerd op een idee van Mikey",
         .aboutViewLicense: "Bekijk de licentie",
 
-        .updateTitle: "%@ update beschikbaar",
-        .updateDownload: "Downloaden",
-        .updateSkipVersion: "Sla versie over",
+        .updateAvailableTitle: "Versie %@ is beschikbaar",
+        .updateAvailableText: "Je hebt versie %@. Kies Nu updaten om de update te downloaden, te controleren en te installeren. Daarna start de app opnieuw op en vraagt macOS misschien opnieuw om de rechten voor schermopname en toegankelijkheid. Updates komen van de GitHub-releases van het project en worden alleen met een controlesom gecontroleerd. De app is niet door Apple genotariseerd, dus macOS controleert bijgewerkte versies niet opnieuw.",
+        .updateHomebrewNote: "Deze kopie is met Homebrew geïnstalleerd. “brew upgrade --cask spooky-view” werkt hem ook bij.",
+        .updateNow: "Nu updaten",
+        .updateLater: "Later",
+        .updateUpToDateTitle: "Je hebt de nieuwste versie",
+        .updateUpToDateText: "Versie %@ is de nieuwste versie.",
+        .updateCheckFailed: "Kon niet op updates controleren. Controleer je internetverbinding of probeer het later opnieuw.",
+        .updateChecksumFailed: "De download kwam niet overeen met de gepubliceerde controlesom en is niet geïnstalleerd. Probeer het later opnieuw.",
+        .updateFailedTitle: "De update kon niet automatisch worden geïnstalleerd",
+        .updateFailedText: "Er is niets gewijzigd. Download de update van de releasepagina en sleep de nieuwe app naar Programma’s. Details: %@",
+        .updateRelaunchFailedTitle: "Bijgewerkt naar versie %@",
+        .updateRelaunchFailedText: "De nieuwe versie is geïnstalleerd, maar kon niet automatisch opnieuw worden geopend. Sluit Spooky View af en open het opnieuw om af te ronden.",
+        .updateOpenReleasePage: "Releasepagina openen",
+        .updateShowDownload: "Download tonen",
 
         .errorTitle: "Fout",
         .errorSaveSettings: "Kon instellingen niet opslaan. Wijzigingen zijn niet opgeslagen.",

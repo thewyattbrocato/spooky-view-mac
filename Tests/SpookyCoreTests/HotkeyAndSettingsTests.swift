@@ -101,7 +101,6 @@ import Testing
         s.allowFullTransparency = true
         s.disableHotkeyAutosave = true
         s.restoreOnPause = true
-        s.skippedVersion = "2.0.0"
         try store.save(s)
 
         let (loaded, result) = SettingsStore(store: memory).load()
@@ -149,33 +148,6 @@ import Testing
         s.addApp(appID: "com.apple.Notes")
         try SettingsStore(store: defaults).save(s)
         #expect(SettingsStore(store: defaults).load().0 == s)
-    }
-}
-
-@Suite struct UpdateCheckTests {
-    @Test func noURLMeansNoRequest() {
-        #expect(UpdateCheck.requestURL(base: nil, version: "1.0.0", language: "en-US", arch: "arm64") == nil)
-        #expect(AppInfo.updateCheckURL == nil)
-    }
-
-    @Test func requestCarriesTheSameQueryAsUpstream() throws {
-        let url = try #require(UpdateCheck.requestURL(base: URL(string: "https://example.com/status"),
-                                                      version: "1.0.0", language: "nl-NL", arch: "arm64"))
-        #expect(url.absoluteString == "https://example.com/status?version=1.0.0&language=nl-NL&arch=arm64&packaging=dmg")
-    }
-
-    @Test func parseAndDecide() throws {
-        let json = #"{"version":"1.2.0","download_url":"https://example.com/d.dmg","message":"New!","update_available":true}"#
-        let r = try UpdateCheck.parse(Data(json.utf8))
-        #expect(r.version == "1.2.0")
-        #expect(UpdateCheck.shouldNotify(r, skippedVersion: nil))
-        #expect(!UpdateCheck.shouldNotify(r, skippedVersion: "1.2.0"))
-        #expect(UpdateCheck.safeDownloadURL(r)?.host == "example.com")
-        var none = r
-        none.updateAvailable = false
-        #expect(!UpdateCheck.shouldNotify(none, skippedVersion: nil))
-        none.downloadURL = "file:///etc/passwd"
-        #expect(UpdateCheck.safeDownloadURL(none) == nil)
     }
 }
 

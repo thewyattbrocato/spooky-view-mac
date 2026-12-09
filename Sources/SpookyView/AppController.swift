@@ -32,6 +32,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var pauseItem: NSMenuItem!
     private var permissionsItem: NSMenuItem!
     private var permissionsSeparator: NSMenuItem!
+    private var updateItem: NSMenuItem!
+    private var updateSeparator: NSMenuItem!
 
     private var setupController: SetupWindowController?
     private var settingsController: SettingsWindowController?
@@ -61,11 +63,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         engine = TransparencyEngine { [weak self] in self?.settings ?? Settings() }
         hotkeys = HotkeyManager { [weak self] action in self?.handleHotkey(action) }
-        updates = UpdateController(skippedVersion: { [weak self] in self?.settings.skippedVersion },
-                                   skipVersion: { [weak self] version in
-                                       self?.settings.skippedVersion = version
-                                       self?.saveFlags()
-                                   })
+        updates = UpdateController(store: UserDefaults.standard,
+                                   isDisabled: { [weak self] in self?.settings.disableUpdateCheck ?? true },
+                                   onChange: { [weak self] in self?.refreshUpdateItem() })
+        refreshUpdateItem()
 
         if let selfTestOutput {
             runSelfTest(output: selfTestOutput)
@@ -81,8 +82,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
 
         if result == .corrupt { UI.showError(L10n.string(.errorCorruptSettings)) }
-        if !settings.skipWelcome { openWelcome() }
-        if !settings.disableUpdateCheck { updates.checkInBackground() }
+        // After a one-click update the new build may have lost its permissions (the app is only
+        // ad-hoc signed), so show the welcome window with the Repair button when one is missing.
+        let updatedFrom = PostUpdateLogic.updatedFrom(arguments: CommandLine.arguments)
+        if updatedFrom != nil { SelfUpdater.finishUpdate() }
+        let permissionGuidance = PostUpdateLogic.shouldShowPermissionGuidance(
+            updatedFrom: updatedFrom, allPermissionsGranted: Permissions.allGranted)
+        if !settings.skipWelcome || permissionGuidance { openWelcome() }
+        updates.start()
     }
 
     /// Single instance: a second launch asks the first to open Setup, then quits.
@@ -147,19 +154,35 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         permissionsItem = NSMenuItem(title: L10n.string(.menuPermissions), action: #selector(openWelcome), keyEquivalent: "")
         permissionsSeparator = .separator()
+        updateItem = NSMenuItem(title: "", action: #selector(installUpdate), keyEquivalent: "")
+        updateSeparator = .separator()
         let open = NSMenuItem(title: L10n.string(.menuOpen), action: #selector(openSetup), keyEquivalent: "")
         open.attributedTitle = NSAttributedString(string: L10n.string(.menuOpen),
                                                   attributes: [.font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)])
         let settingsItem = NSMenuItem(title: L10n.string(.menuSettings), action: #selector(openSettings), keyEquivalent: ",")
         let intro = NSMenuItem(title: L10n.string(.menuIntroduction), action: #selector(openWelcome), keyEquivalent: "")
         let about = NSMenuItem(title: L10n.format(.menuAbout, AppInfo.name), action: #selector(showAbout), keyEquivalent: "")
+        let checkUpdates = NSMenuItem(title: L10n.string(.menuCheckForUpdates), action: #selector(checkForUpdates), keyEquivalent: "")
         pauseItem = NSMenuItem(title: L10n.string(.menuPause), action: #selector(togglePause), keyEquivalent: "")
         let quit = NSMenuItem(title: L10n.format(.menuQuit, AppInfo.name), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        for item in [permissionsItem!, permissionsSeparator!, open, settingsItem, intro, about, .separator(), pauseItem!, .separator(), quit] {
+        for item in [updateItem!, updateSeparator!, permissionsItem!, permissionsSeparator!, open, settingsItem, intro, about, checkUpdates, .separator(), pauseItem!, .separator(), quit] {
             if item.action != nil && item.action != #selector(NSApplication.terminate(_:)) { item.target = self }
             menu.addItem(item)
         }
         statusItem.menu = menu
+        refreshUpdateItem()
+    }
+
+    /// "Update to <version>…" sits at the top of the menu while a newer version is known.
+    private func refreshUpdateItem() {
+        guard let updateItem, let updates else { return }
+        let version = updates.available?.version.description
+        let show = version != nil
+        updateItem.isHidden = !show
+        updateSeparator.isHidden = !show
+        updateItem.isEnabled = !updates.isUpdating
+        updateItem.title = updates.isUpdating ? L10n.string(.menuUpdating)
+            : L10n.format(.menuUpdateTo, version ?? "")
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -270,6 +293,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func showAbout() { AboutPanel.show() }
+    @objc func installUpdate() { updates.installAvailable() }
+    @objc func checkForUpdates() { updates.checkNow() }
 
     @objc func togglePause() {
         isPaused.toggle()
@@ -308,7 +333,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         persisted.allowFullTransparency = settings.allowFullTransparency
         persisted.disableHotkeyAutosave = settings.disableHotkeyAutosave
         persisted.restoreOnPause = settings.restoreOnPause
-        persisted.skippedVersion = settings.skippedVersion
         write(persisted)
     }
 

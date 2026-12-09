@@ -126,8 +126,6 @@ public struct Settings: Codable, Equatable, Sendable {
     public var allowFullTransparency: Bool = false
     public var disableHotkeyAutosave: Bool = false
     public var restoreOnPause: Bool = false
-    /// Version the user chose to skip in the update dialog.
-    public var skippedVersion: String? = nil
 
     public init(global: ModificationSettings = ModificationSettings(), apps: [AppRule] = []) {
         var value = global
@@ -146,7 +144,6 @@ public struct Settings: Codable, Equatable, Sendable {
         allowFullTransparency = try c.decodeIfPresent(Bool.self, forKey: .allowFullTransparency) ?? false
         disableHotkeyAutosave = try c.decodeIfPresent(Bool.self, forKey: .disableHotkeyAutosave) ?? false
         restoreOnPause = try c.decodeIfPresent(Bool.self, forKey: .restoreOnPause) ?? false
-        skippedVersion = try c.decodeIfPresent(String.self, forKey: .skippedVersion)
         // Upstream never stores always-on-top globally.
         global.alwaysOnTop = false
     }

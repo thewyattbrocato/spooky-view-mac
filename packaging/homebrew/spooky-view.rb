@@ -12,6 +12,7 @@ cask "spooky-view" do
     strategy :github_latest
   end
 
+  auto_updates true
   depends_on macos: ">= :sonoma"
 
   app "SpookyView.app"
@@ -35,7 +36,8 @@ cask "spooky-view" do
       - Accessibility (recommended): needed for hotkeys and window-type rules.
     Quit and reopen the app afterwards; macOS applies screen recording to a new launch.
 
-    Permissions are tied to the exact build, so after an upgrade you may need to remove
-    the old entries with "-" and grant them again.
+    The app can also update itself (menu bar ghost > Update to ...), and "brew upgrade --cask
+    spooky-view" works too. Permissions are tied to the exact build, so after an update you
+    may need to remove the old entries with "-" and grant them again.
   EOS
 end

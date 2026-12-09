@@ -5,8 +5,8 @@
 // Translated from Spooky View for Windows: CAbout.cpp / IDD_ABOUTBOX and
 // UpdateChecker.cpp / CUpdateAvailableDialog.cpp. Modified 2026-12-08: the
 // standard macOS About panel carries the GPL notices, the original copyright,
-// the modification notice and where to get the source; the update check has
-// no server until AppInfo.updateCheckURL is set.
+// the modification notice and where to get the source; updates come from the
+// public GitHub releases and can be installed with one click.
 //
 // This program is free software: you can redistribute it and/or modify it under
 // the terms of the GNU General Public License as published by the Free Software
@@ -62,54 +62,150 @@ enum AboutPanel {
     }
 }
 
-/// Upstream UpdateCheckerThread + CUpdateAvailableDialog.
+/// Background checks, the "Update to…" menu state and the one-click update.
 @MainActor
 final class UpdateController {
-    private let skippedVersion: () -> String?
-    private let skipVersion: (String) -> Void
+    private let coordinator: UpdateCoordinator
+    private let isDisabled: () -> Bool
+    private let onChange: () -> Void
+    private var timer: Timer?
 
-    init(skippedVersion: @escaping () -> String?, skipVersion: @escaping (String) -> Void) {
-        self.skippedVersion = skippedVersion
-        self.skipVersion = skipVersion
+    private(set) var available: AvailableUpdate? { didSet { onChange() } }
+    private(set) var isUpdating = false { didSet { onChange() } }
+
+    init(store: KeyValueStore, isDisabled: @escaping () -> Bool, onChange: @escaping () -> Void) {
+        let current = SemanticVersion(AppInfo.version)!
+        coordinator = UpdateCoordinator(checker: UpdateChecker(client: URLSessionClient(), currentVersion: current),
+                                        state: UpdateStateStore(store: store))
+        self.isDisabled = isDisabled
+        self.onChange = onChange
     }
 
-    func checkInBackground() {
-        let language = Locale.preferredLanguages.first ?? "en-US"
-        #if arch(arm64)
-        let arch = "arm64"
-        #else
-        let arch = "x86_64"
-        #endif
-        guard let url = UpdateCheck.requestURL(base: AppInfo.updateCheckURL, version: AppInfo.version,
-                                               language: language, arch: arch) else { return }
-        var request = URLRequest(url: url, timeoutInterval: 20)
-        request.setValue("SpookyViewMac/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
-        URLSession.shared.dataTask(with: request) { data, response, _ in
-            guard let data, (response as? HTTPURLResponse)?.statusCode == 200,
-                  let update = try? UpdateCheck.parse(data) else { return }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { self.present(update) }
+    /// Checks at launch when one is due, then looks again every hour (a check only
+    /// happens when a day has passed since the last one, and never while the setting is off).
+    func start() {
+        available = coordinator.knownUpdate()
+        tick()
+        let timer = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func tick() {
+        Task { @MainActor in
+            guard let result = await coordinator.runScheduledCheck(disabled: isDisabled()) else { return }
+            switch result.outcome {
+            case .available(let update):
+                available = update
+                if result.announce { announce(update) }
+            case .upToDate: available = nil
+            case .failed: break  // silent in the background
             }
-        }.resume()
+        }
     }
 
-    private func present(_ update: UpdateResponse) {
-        guard UpdateCheck.shouldNotify(update, skippedVersion: skippedVersion()) else { return }
+    /// "Check for Updates…"
+    func checkNow() {
+        Task { @MainActor in
+            switch await coordinator.runManualCheck() {
+            case .available(let update):
+                available = update
+                announce(update)
+            case .upToDate:
+                available = nil
+                let alert = NSAlert()
+                alert.messageText = L10n.string(.updateUpToDateTitle)
+                alert.informativeText = L10n.format(.updateUpToDateText, AppInfo.version)
+                alert.icon = Icons.ghost
+                alert.addButton(withTitle: L10n.string(.ok))
+                NSApp.activate()
+                alert.runModal()
+            case .failed:
+                UI.showError(L10n.string(.updateCheckFailed))
+            }
+        }
+    }
+
+    /// The menu item "Update to <version>…".
+    func installAvailable() {
+        if let available { announce(available) }
+    }
+
+    /// Shown once per version when found in the background, and whenever the user asks.
+    private func announce(_ update: AvailableUpdate) {
+        guard !isUpdating else { return }
         let alert = NSAlert()
-        alert.messageText = L10n.format(.updateTitle, AppInfo.name)
-        alert.informativeText = update.message ?? update.version
+        alert.messageText = L10n.format(.updateAvailableTitle, update.version.description)
+        var text = L10n.format(.updateAvailableText, AppInfo.version)
+        if InstallSource.isHomebrew(exists: { FileManager.default.fileExists(atPath: $0) }) {
+            text += "\n\n" + L10n.string(.updateHomebrewNote)
+        }
+        alert.informativeText = text
         alert.icon = Icons.ghost
-        let download = UpdateCheck.safeDownloadURL(update)
-        if download != nil { alert.addButton(withTitle: L10n.string(.updateDownload)) }
-        alert.addButton(withTitle: L10n.string(.updateSkipVersion))
+        alert.addButton(withTitle: L10n.string(.updateNow))
+        alert.addButton(withTitle: L10n.string(.updateLater))
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn { startUpdate(update) }
+    }
+
+    private func startUpdate(_ update: AvailableUpdate) {
+        isUpdating = true
+        Task { @MainActor in
+            let updater = SelfUpdater()
+            do {
+                try await updater.fetchVerifiedDMG(update)
+                try await Task.detached { try updater.install(update) }.value
+                updater.cleanUp()
+                do {
+                    try updater.relaunch()
+                } catch {
+                    SelfUpdater.finishUpdate()
+                    let alert = NSAlert()
+                    alert.messageText = L10n.format(.updateRelaunchFailedTitle, update.version.description)
+                    alert.informativeText = L10n.string(.updateRelaunchFailedText)
+                    alert.icon = Icons.ghost
+                    alert.addButton(withTitle: L10n.string(.ok))
+                    NSApp.activate()
+                    alert.runModal()
+                    isUpdating = false
+                    return
+                }
+                NSApp.terminate(nil)
+            } catch SelfUpdater.Failure.checksum {
+                updater.cleanUp()
+                UI.showError(L10n.string(.updateChecksumFailed))
+            } catch {
+                fallback(update, updater: updater, reason: describe(error))
+            }
+            isUpdating = false
+        }
+    }
+
+    private func describe(_ error: Error) -> String {
+        if case SelfUpdater.Failure.download(let text) = error { return text }
+        if case SelfUpdater.Failure.install(let text) = error { return text }
+        return error.localizedDescription
+    }
+
+    /// Nothing was replaced: offer the release page and the downloaded disk image.
+    private func fallback(_ update: AvailableUpdate, updater: SelfUpdater, reason: String) {
+        let hasDownload = FileManager.default.fileExists(atPath: updater.downloadedDMG.path)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L10n.string(.updateFailedTitle)
+        alert.informativeText = L10n.format(.updateFailedText, reason)
+        alert.icon = Icons.ghost
+        alert.addButton(withTitle: L10n.string(.updateOpenReleasePage))
+        if hasDownload { alert.addButton(withTitle: L10n.string(.updateShowDownload)) }
         alert.addButton(withTitle: L10n.string(.close))
         NSApp.activate()
-        let response = alert.runModal()
-        let offset = download == nil ? 1 : 0
-        switch response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + offset {
-        case 0: if let download { NSWorkspace.shared.open(download) }
-        case 1: skipVersion(update.version)
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: NSWorkspace.shared.open(update.releasePageURL)
+        case .alertSecondButtonReturn where hasDownload: NSWorkspace.shared.activateFileViewerSelecting([updater.downloadedDMG])
         default: break
         }
+        if !hasDownload { updater.cleanUp() }
     }
 }
