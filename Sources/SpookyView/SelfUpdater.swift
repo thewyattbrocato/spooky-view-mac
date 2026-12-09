@@ -137,11 +137,11 @@ struct SelfUpdater {
     func cleanUp() { try? FileManager.default.removeItem(at: workFolder) }
 
     /// Starts a helper that reopens the new app once this process has quit.
-    func relaunch() {
+    func relaunch() throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = RelaunchCommand.arguments(pid: getpid(), appPath: appURL.path, oldVersion: AppInfo.version)
-        try? process.run()
+        do { try process.run() } catch { throw Failure.install(error.localizedDescription) }
     }
 
     /// Run on the first launch after an update: drop the rollback copy.

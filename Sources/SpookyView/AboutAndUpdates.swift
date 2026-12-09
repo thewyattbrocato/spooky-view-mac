@@ -158,7 +158,7 @@ final class UpdateController {
                 try await updater.fetchVerifiedDMG(update)
                 try await Task.detached { try updater.install(update) }.value
                 updater.cleanUp()
-                updater.relaunch()
+                try updater.relaunch()
                 NSApp.terminate(nil)
             } catch SelfUpdater.Failure.checksum {
                 updater.cleanUp()

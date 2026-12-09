@@ -140,6 +140,7 @@ checks in the background when it starts and then at most once a day.
   swaps the two in one atomic step, removes the `com.apple.quarantine` flag from the installed app (the download is made by the app itself, so it carries none, and this clears it in any case; otherwise macOS would block the ad-hoc signed app with "Apple cannot check it for malware"), unmounts and deletes the download, and reopens the
   app. The old copy is kept hidden beside it until the new one has started, so you are
   never left without an app. If anything fails before the swap, nothing has changed.
+- **What this does and does not prove.** Updates come from this project's GitHub releases and are verified by checksum only; the checksum comes from the same release, so it catches corrupt downloads but is not a signature. The app is not Apple-notarized, and the updater clears the quarantine flag after the verified swap, so macOS does not re-check updated builds.
 - **When it cannot replace the app.** If the folder is not writable (for example the app
   runs from a disk image or another user's folder), the app says so, opens the release page
   and can show the downloaded disk image in Finder, so you can drag the new app in yourself.

@@ -189,7 +189,7 @@ public enum L10n {
         .aboutViewLicense: "View the license",
 
         .updateAvailableTitle: "Version %@ is available",
-        .updateAvailableText: "You have version %@. Update now to download it, check it and install it for you. The app restarts afterwards, and macOS may ask for the Screen Recording and Accessibility permissions again.",
+        .updateAvailableText: "You have version %@. Update now to download it, check it and install it for you. The app restarts afterwards, and macOS may ask for the Screen Recording and Accessibility permissions again. Updates come from the project’s GitHub releases and are verified by checksum only. The app is not Apple-notarized, so macOS does not re-check updated builds.",
         .updateHomebrewNote: "This copy was installed with Homebrew. Running “brew upgrade --cask spooky-view” also updates it.",
         .updateNow: "Update Now",
         .updateLater: "Later",
@@ -308,7 +308,7 @@ public enum L10n {
         .aboutViewLicense: "Bekijk de licentie",
 
         .updateAvailableTitle: "Versie %@ is beschikbaar",
-        .updateAvailableText: "Je hebt versie %@. Kies Nu updaten om de update te downloaden, te controleren en te installeren. Daarna start de app opnieuw op en vraagt macOS misschien opnieuw om de rechten voor schermopname en toegankelijkheid.",
+        .updateAvailableText: "Je hebt versie %@. Kies Nu updaten om de update te downloaden, te controleren en te installeren. Daarna start de app opnieuw op en vraagt macOS misschien opnieuw om de rechten voor schermopname en toegankelijkheid. Updates komen van de GitHub-releases van het project en worden alleen met een controlesom gecontroleerd. De app is niet door Apple genotariseerd, dus macOS controleert bijgewerkte versies niet opnieuw.",
         .updateHomebrewNote: "Deze kopie is met Homebrew geïnstalleerd. “brew upgrade --cask spooky-view” werkt hem ook bij.",
         .updateNow: "Nu updaten",
         .updateLater: "Later",
