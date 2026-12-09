@@ -73,6 +73,24 @@ Requirements: macOS 14 Sonoma or later, on Apple silicon or Intel (one universal
 
 ## Install
 
+### If macOS says it cannot check the app for malware
+
+Spooky View is a free, open source hobby port, so it is **not notarized by Apple**: that needs a paid
+Apple Developer membership, which this project does not have. The app is not hidden or modified; macOS
+simply cannot check it and shows a warning on the first launch. Either fix below allows it, and you
+only need one of them:
+
+1. **Open Anyway (no Terminal).** Open **System Settings › Privacy & Security**, scroll down to the
+   message about "SpookyView", click **Open Anyway** and confirm with your password.
+2. **One line in Terminal.** After you have copied the app to Applications, run this to remove the
+   download quarantine flag, then open the app normally:
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/SpookyView.app
+   ```
+
+### How to install
+
 **Option 1: Homebrew (coming with the tap).** Once the `thewyattbrocato/homebrew-tap`
 tap is published, this will be the one-line install:
 
@@ -116,6 +134,9 @@ Hotkeys are off by default: turn them on in Settings › **Enable hotkeys**. All
 
 **Why does macOS show the screen recording indicator?**
 To see what is behind a window, the app captures the screen with Apple's ScreenCaptureKit. macOS shows its recording indicator in the menu bar while any window is transparent, and may ask now and then whether the app may keep recording. The capture is only used to draw the overlay, and the source code is here for you to check.
+
+**macOS says it cannot check the app for malware. What do I do?**
+The app is free and not notarized by Apple (notarization needs a paid Apple Developer membership), so macOS cannot check it. Either open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**, or, after copying the app to Applications, run `xattr -dr com.apple.quarantine /Applications/SpookyView.app` in Terminal and open the app again.
 
 **Why do I need Open Anyway?**
 The app is only ad-hoc signed, not signed or notarized by Apple, so Gatekeeper blocks the first launch. **Open Anyway** (step 3) is the normal macOS way to allow it. You can read and build the complete source yourself.
