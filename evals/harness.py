@@ -209,7 +209,8 @@ def leak_audit(rd):
     for line in p.read_text().splitlines():
         try: ev = json.loads(line)
         except Exception: continue
-        content = (ev.get("message") or {}).get("content")
+        msg = ev.get("message")
+        content = msg.get("content") if isinstance(msg, dict) else None
         for blk in content if isinstance(content, list) else []:
             if blk.get("type") != "tool_use": continue
             tool_calls += 1
