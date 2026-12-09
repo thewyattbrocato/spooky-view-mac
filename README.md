@@ -29,6 +29,15 @@ still click and type in them as usual. It lives in the menu bar as a small ghost
   ([LICENSE](LICENSE), [NOTICE](NOTICE)). **No warranty** of any kind.
 - **Not signed by Apple**, so the first launch needs **Open Anyway** (step 3 below).
 
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg">
+  <img src="docs/images/how-it-works-light.svg" alt="Three steps: the real window sits on the desktop; a click-through overlay above it shows a copy of what is behind the window at strength 1 minus opacity; the result is a see-through window you can still click and type in." width="100%">
+</picture>
+
+More detail, including always-on-top, is in [How it works on a Mac](#how-it-works-on-a-mac) below.
+
 ## Highlights
 
 | | |
@@ -51,6 +60,9 @@ appearance; GitHub shows the one that matches your theme.
 | Setup | Welcome | Settings |
 |---|---|---|
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app-setup-dark.png"><img src="docs/images/app-setup-light.png" alt="Setup window: lists of apps and windows, an Enable transparency checkbox and sliders for active and inactive window opacity"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app-welcome-dark.png"><img src="docs/images/app-welcome-light.png" alt="Welcome window showing the menu bar ghost and the two permissions with Grant buttons"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app-settings-dark.png"><img src="docs/images/app-settings-light.png" alt="Settings window with checkboxes for login, updates, full transparency, hotkeys and restore on pause, and the hotkey list"></picture> |
+
+Screenshots of the live see-through effect are not included yet; see
+[docs/screenshots](docs/screenshots/README.md).
 
 ## Download
 
@@ -87,7 +99,7 @@ brew install --cask thewyattbrocato/tap/spooky-view
 ```
 
 The tap does not exist yet, so this command does not work today. The cask is already
-in this repository ([packaging/homebrew](packaging/homebrew)). It does not
+in this repository ([packaging/homebrew](packaging/homebrew/README.md)). It does not
 skip the Gatekeeper prompt: the app is not notarized, so steps 3 to 5 below still apply.
 
 **Option 2: Download the DMG** (works today):
@@ -141,16 +153,161 @@ The app is only ad-hoc signed, so macOS can keep a switched-on entry that belong
 **How do I uninstall?**
 Choose Quit from the menu bar ghost, delete SpookyView from Applications, and remove its entries under Screen & System Audio Recording and Accessibility. Optionally delete its settings file, `~/Library/Preferences/org.spookyviewformac.SpookyView.plist`.
 
+## How it works on a Mac
+
+macOS does not let one app change the opacity of another app's window. (The only
+known way is to inject code into the Dock, which needs System Integrity Protection
+partly turned off.) This port fakes it instead:
+
+- For each window that a rule makes transparent, the app captures what is **behind**
+  the window with ScreenCaptureKit. It draws that capture in a click-through panel
+  placed directly above the window, at strength `1 − opacity`. On screen you see
+  `opacity × window + (1 − opacity) × background`, the same blend real transparency
+  gives. Clicks, typing and scrolling still go to the real window.
+- **Always on top:** while another app is active, a floating live copy of the window
+  is shown above everything, blended at the window's opacity. Clicking the copy
+  switches to the real window.
+- While a window is dragged or resized, the effect is dropped and comes back on
+  mouse-up.
+
+Trade-offs: macOS shows its screen-recording indicator in
+the menu bar while any window is transparent, macOS may ask now and then whether the
+app may keep recording the screen, and there is a short delay when windows change
+order (up to 0.1 s).
+
+## What is the same as Windows, and what changed
+
+| Windows | Mac |
+|---|---|
+| Notification-area icon, single click or right click opens the menu | Menu bar ghost; click opens the menu (Open…, Settings…, Introduction…, About, Pause, Quit) |
+| Double-click the icon or start the app again opens Setup | Choose **Open…**, or open the app again (Finder, Spotlight): Setup opens |
+| Rules per exe, per window class, and "[All other apps]" | Rules per app (bundle identifier), per window, and "[All other apps]". A window rule matches the window **type** (Accessibility subrole, such as `AXStandardWindow` or `AXDialog`) or a **title** substring. Title rules are checked first, then type rules, then the app rule, then the global rule |
+| Opacity for the active window, optional separate value for inactive windows, 10–100 % (0 % with "Allow full transparency") | Same |
+| Always on top (per app or window, never global) | Same rule; shown as a floating live copy (see above) |
+| Pause; "Restore windows on pause" | Same. Without "restore", existing overlays keep following their windows but are frozen |
+| Start at login (Run key) | SMAppService (System Settings › General › Login Items) |
+| Update check against the author's server | Same request format, but `AppInfo.updateCheckURL` is `nil`, so no request is made until a URL is set |
+| Registry | UserDefaults (`~/Library/Preferences/<bundle id>.plist`, one JSON document) |
+
+Hotkeys are off by default (Settings › Enable hotkeys). They act on the active
+window's rule: its window rule, else its app rule. If the app has no rule, one is
+created at 50 %. MacBooks have no Insert, Home, End or Page keys, so the keys moved;
+all use **Control + Option**:
+
+| Upstream | Mac | Action |
+|---|---|---|
+| Ctrl+Shift+Insert | ⌃⌥T | Enable or disable transparency |
+| Ctrl+Shift+Page Up | ⌃⌥↑ | Increase transparency (active window) |
+| Ctrl+Shift+Page Down | ⌃⌥↓ | Reduce transparency (active window) |
+| Ctrl+Shift+Delete | ⌃⌥B | Enable or disable the separate inactive value |
+| Ctrl+Shift+Home | ⌃⌥← | Increase transparency (inactive windows) |
+| Ctrl+Shift+End | ⌃⌥→ | Reduce transparency (inactive windows) |
+| Ctrl+Shift+= | ⌃⌥= | Enable or disable always on top |
+
+## Permissions
+
+The app cannot grant permissions itself; the welcome window (ghost › Introduction…)
+shows both with a **Grant…** button and updates every second. Screen & System Audio
+Recording is needed for any transparency or always on top. Accessibility lets the
+hotkeys find the active window and lets window-type rules read window subroles.
+
+Because the app is only ad-hoc signed, macOS ties both permissions to this exact
+build. After installing a new version you may have to remove the old entries (with
+**−**) and grant them again.
+
+## Manual test checklist
+
+Do these on the target Mac after installing and granting both permissions:
+
+1. Launch: the ghost appears in the menu bar and the Welcome window opens. Both
+   permissions show **Granted**. No recording indicator yet (no rules are on).
+2. Menu › **Open…**: select **[All other apps]**, tick **Enable transparency**, set
+   **Active window** to about 60 %, click **Apply**. Every window now shows what is
+   behind it, and the screen-recording indicator appears.
+3. Click and type in a transparent window: input reaches the window, not the overlay.
+4. Drag a transparent window by its title bar: it turns opaque while dragging and
+   becomes transparent again on release, lined up with the window.
+5. Switch between apps with ⌘Tab and clicks: the overlay stays on its window. Expect at most a brief flash.
+6. Tick **Separate value for inactive window** and set **Inactive windows** to about
+   30 %: the active window uses 60 % and all others 30 %.
+7. **Add…** under Apps: pick a running app, **Add**. Its own rule now wins over
+   [All other apps]. Untick **Enable transparency** for it: that app becomes opaque
+   while others stay transparent.
+8. Select that app, **Add…** under Windows: pick a window (type `AXStandardWindow`)
+   or switch to **Title contains**, **Add**, and give it a different opacity.
+9. Tick **Always on top** for an app, **Apply**, then click another app's window
+   over it: a floating copy stays on top, and clicking it brings the real window forward.
+10. Settings › **Enable hotkeys**, **OK**; in another app press ⌃⌥T, ⌃⌥↑ and ⌃⌥↓
+    and watch the opacity change; with Setup open, the change shows there too.
+11. Menu › **Pause**: the ghost dims, and windows keep their current look but stop
+    following focus changes. With **Restore windows on pause** on, pausing makes
+    every window opaque.
+12. Settings › **Start program when this user logs in**, then check System Settings ›
+    General › Login Items.
+13. Quit: all windows return to normal and the recording indicator goes away.
+14. Set macOS to Dutch (or run with `-AppleLanguages '(nl)'`): menus and windows are Dutch.
+15. Optional: report the CPU use shown in Activity Monitor with three transparent windows.
+
+## Build
+
+Needs only the Command Line Tools (Swift 6) on macOS 14 or later; Xcode is not needed.
+
+```sh
+scripts/build.sh          # tests, universal app, icons, ad-hoc signature, DMG
+scripts/test.sh           # unit tests only
+ARCHS=arm64 SKIP_TESTS=1 scripts/build.sh   # quicker local build
+```
+
+Output: `build/SpookyView.app` and `build/SpookyView-<version>.dmg`. The app name and
+version are set in one place, `AppInfo` in `Sources/SpookyCore/AppInfo.swift`.
+`BUNDLE_ID=...` overrides the bundle identifier (default
+`org.spookyviewformac.SpookyView`).
+
+`build/SpookyView.app/Contents/MacOS/SpookyView --self-test <dir>` builds the menu and
+every window, prints their state and renders each window to `<dir>/*.png`. It does
+this without needing Screen Recording, never saves settings, and quits.
+
+## What has been verified, and what has not
+
+Verified on the build Mac (macOS 26.7.3, Apple silicon, without Screen Recording permission):
+
+- The unit and property tests pass. They cover rule matching (including the
+  compiled fast path against a reference matcher), opacity and slider math, the hotkey
+  steps, settings persistence (including old or corrupt data), the update-check
+  request and decision, and that every English and Dutch string exists.
+- `scripts/build.sh` produces a universal (arm64 + x86_64) app and a DMG. `codesign --verify --strict` passes.
+- The app launches and adds one menu bar item. On macOS 26 the item is hosted by
+  Control Center: its window appears when the app starts and disappears when it quits.
+  The Welcome window opens on first launch.
+- The `--self-test` run shows the menu, the Setup, Settings, Welcome, Add app and Add
+  window windows, and the About credits, in English and Dutch.
+
+Not verified, because Screen Recording cannot be granted from the build session:
+
+- The overlay itself: how it looks, input pass-through, lining up during drags and
+  focus changes, always on top, CPU use, and behaviour with Spaces, full-screen apps
+  and Mission Control.
+- The hotkeys acting on real windows, the launch-at-login toggle, and the update dialog
+  (there is no server).
+
+Run the manual checklist above to check these.
+
+## Project layout
+
+```
+Sources/SpookyCore/    rules (with compiled lookup), opacity math, hotkey actions, settings store, update check, en/nl text (tested)
+Sources/SpookyView/    AppKit app: menu bar, windows, overlay engine, capture, hotkeys
+Tests/SpookyCoreTests/ unit and property tests (swift-testing)
+Benchmarks/            SpookyBench, a rule-matching benchmark executable
+Assets/                original Spooky View icon (.ico) and logo (.svg)
+scripts/               build.sh, test.sh, make-icons.swift, update-cask.sh
+packaging/homebrew/    Homebrew cask (for the tap) and its notes
+.github/workflows/     CI (tests) and release (DMG, GitHub release, cask update)
+```
+
 ## License
 
 Spooky View: Copyright (c) 2022 Martijn van Antwerpen. macOS port: Copyright (c) 2026
 Spooky View for Mac contributors. Licensed under the GNU General Public License v3.0
 or later, with NO WARRANTY. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Anyone who
 distributes the app must also offer the complete source, as the DMG does.
-
-## Build
-
-```sh
-scripts/build.sh   # tests, universal app, icons, ad-hoc signature, DMG
-scripts/test.sh    # unit tests only
-```

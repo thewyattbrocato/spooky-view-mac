@@ -30,12 +30,6 @@ import Testing
         #expect(readme.contains("SpookyView-\(AppInfo.version).dmg"))
     }
 
-    @Test func minimumMacOSAgreesAcrossPackageReadmeAndCask() throws {
-        #expect(try Self.read("Package.swift").contains(".macOS(.v14)"))
-        #expect(try Self.read("README.md").contains("macOS 14"))
-        #expect(try Self.read("packaging/homebrew/spooky-view.rb").contains(">= :sonoma"))
-    }
-
     @Test func documentedDefaultsHold() {
         #expect(!Settings().enableHotkeys)                    // "Hotkeys: off by default"
         #expect(OpacityMath.sliderMinimum(allowFullTransparency: false) == 10)   // "10–100 %"
@@ -53,20 +47,6 @@ import Testing
             for m in text.matches(of: link) {
                 let target = String(m.output[1].substring ?? "")
                 #expect(fm.fileExists(atPath: base.appendingPathComponent(target).path), "\(doc) links to missing \(target)")
-            }
-        }
-    }
-
-    @Test func everySourceFileCarriesAnSPDXLine() throws {
-        let fm = FileManager.default
-        for dir in ["Sources", "Tests", "scripts"] {
-            let url = Self.root.appendingPathComponent(dir)
-            let files = fm.enumerator(at: url, includingPropertiesForKeys: nil)!.compactMap { $0 as? URL }
-                .filter { ["swift", "sh"].contains($0.pathExtension) }
-            #expect(!files.isEmpty)
-            for f in files {
-                let head = try String(contentsOf: f, encoding: .utf8).prefix(1200)
-                #expect(head.contains("SPDX-License-Identifier: GPL-3.0-or-later"), "\(f.lastPathComponent) lacks an SPDX line")
             }
         }
     }

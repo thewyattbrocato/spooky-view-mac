@@ -237,7 +237,7 @@ def cmd_report(args):
         total = a["pts_build"] + a["pts_regress"] + a["pts_probe"] + (j or 0)
         files, calls = leak_audit(run_dirs(w) / k["run"])
         meta = json.loads((run_dirs(w) / k["run"] / "meta.json").read_text())
-        rows.append({**k, **a, "judge": j, "total": round(total, 3), "files_opened": files, "tool_calls": calls, "seconds": meta["seconds"], "status": meta["status"]})
+        rows.append({**k, **a, "judge": j, "total": round(total, 3), "doc_files_opened": [f for f, opened in files.items() if opened], "tool_calls": calls, "seconds": meta["seconds"], "status": meta["status"]})
     rows.sort(key=lambda r: (r["cond"], r["task"], r["rep"]))
     summary = {}
     for c in CONDS:

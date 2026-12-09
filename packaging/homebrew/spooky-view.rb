@@ -1,6 +1,3 @@
-# Source of truth for the tap thewyattbrocato/homebrew-tap (Casks/spooky-view.rb); the release workflow
-# rewrites version and sha256 via scripts/update-cask.sh. No postflight on purpose: stripping the
-# quarantine flag would silently skip the Open Anyway decision for software that is not notarized.
 cask "spooky-view" do
   version "1.0.0"
   sha256 "09fd756c95c79fee107f860d14c3deb961e58c41980155e87221ddab4034eb5d"

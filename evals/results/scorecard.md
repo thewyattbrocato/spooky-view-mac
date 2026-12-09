@@ -31,7 +31,14 @@ Baseline `7f77c6e`, agent `claude-sonnet-5-5`, judge `claude-opus-5-5`. Total = 
 
 ## Prune rule outcome
 
-median(B) − median(C) = 0.0 and median(A) − median(B) = 0.0, both below 2.0. No README or sub-README was opened in any of the 18 runs (searched all transcripts for the string "readme": 0 matches). Result: the two sub-READMEs and the developer-facing sections of `README.md` are deleted; user-facing sections stay (rule 4).
+median(B) − median(C) = 0.0 and median(A) − median(B) = 0.0, both below 2.0. No README or sub-README was opened in any of the 18 runs (searched all transcripts for the string "readme": 0 matches). Under the pre-registered rule this meant the two sub-READMEs and the developer-facing sections of `README.md` would be deleted. The maintainer reversed that outcome: all human-facing documentation is kept, and nothing was pruned.
+
+## Scope and power
+
+* This repo has no agent-facing text (no AGENTS.md, skills, cursor rules or spec docs), so the ablation varied only human-facing READMEs.
+* All 18 runs scored 9 to 10, so the eval had almost no power to detect a difference between conditions.
+* Raw transcripts are not committed (kept privately), so the "never opened" finding is not re-verifiable from the repo.
+* The earlier prune outcome was reversed by the maintainer decision to keep human-facing docs.
 
 ## Deviations
 
