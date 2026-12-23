@@ -113,15 +113,32 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) { onClose() }
 }
 
+/// The part of SMAppService that is used here; replaced in tests.
+protocol LoginItemService {
+    var status: SMAppService.Status { get }
+    func register() throws
+    func unregister() throws
+}
+
+extension SMAppService: LoginItemService {}
+
 /// "Start program when this user logs in" (upstream used the Run registry key).
 enum LoginItem {
+    enum Outcome { case done, needsApproval }
+
     static var isEnabled: Bool { SMAppService.mainApp.status == .enabled }
 
-    static func set(_ enabled: Bool) throws {
+    /// macOS refuses an item that the person switched off in System Settings, with an error
+    /// that does not say so; only they can switch it on again, there.
+    static func set(_ enabled: Bool, service: LoginItemService = SMAppService.mainApp) throws -> Outcome {
         if enabled {
-            if SMAppService.mainApp.status != .enabled { try SMAppService.mainApp.register() }
-        } else if SMAppService.mainApp.status == .enabled {
-            try SMAppService.mainApp.unregister()
+            guard service.status != .enabled else { return .done }
+            do { try service.register() } catch {
+                guard service.status == .requiresApproval else { throw error }
+            }
+            return service.status == .requiresApproval ? .needsApproval : .done
         }
+        if service.status == .enabled || service.status == .requiresApproval { try service.unregister() }
+        return .done
     }
 }

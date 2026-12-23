@@ -1,8 +1,9 @@
 # Manual test plan: one-click update
 
-The unit tests cover the logic (versions, release parsing, schedule, checksums, and the
-install steps against a fake disk). The parts below need a real Mac, a real disk image and
-a real relaunch, so run them by hand before releasing a build that changes the updater.
+The unit tests cover the logic (versions, release parsing, schedule, checksums) and install
+a made-up app from a real disk image in a temporary folder. The parts below need the real
+app, its permissions and a real relaunch, so run them by hand before releasing a build that
+changes the updater.
 
 Setup: build two versions, for example the current one and a copy with `AppInfo.version`
 raised (`ARCHS=arm64 SKIP_TESTS=1 scripts/build.sh` for each). To test without publishing,

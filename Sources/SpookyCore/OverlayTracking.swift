@@ -61,6 +61,7 @@ public struct RetryBackoff: Equatable, Sendable {
     public let first: TimeInterval
     public let limit: TimeInterval
     public private(set) var failures = 0
+    private var failedAt = Date.distantPast
     private var retryAt = Date.distantPast
 
     public init(first: TimeInterval, limit: TimeInterval) {
@@ -68,11 +69,13 @@ public struct RetryBackoff: Equatable, Sendable {
         self.limit = limit
     }
 
-    public func isDue(at now: Date) -> Bool { now >= retryAt }
+    /// Also due when the clock was set back, or the wait could take hours.
+    public func isDue(at now: Date) -> Bool { now >= retryAt || now < failedAt }
 
     public mutating func failed(at now: Date) {
         // Capped exponent: the delay is at its limit long before 2^16.
         retryAt = now.addingTimeInterval(min(limit, first * pow(2, Double(min(failures, 16)))))
+        failedAt = now
         failures += 1
     }
 

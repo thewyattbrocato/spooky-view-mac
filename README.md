@@ -315,10 +315,11 @@ Verified on a build Mac (Apple silicon, macOS 26.7.3 and 27.2):
 - The unit and property tests pass. They cover rule matching (including the
   compiled fast path against a reference matcher), opacity and slider math, the hotkey
   steps, settings persistence (including old or corrupt data), the update logic (version
-  comparison, release parsing, the request, the daily schedule, checksums and the install
-  swap against fake disk and file system), when the overlay is shown, pinned and captured
-  again after a failure, the app's own windows and overlay panels (built, but not shown),
-  and that every English and Dutch string exists.
+  comparison, release parsing, the request, the daily schedule, checksums and a complete
+  install from a real disk image, with the download answered by the test), the overlay
+  engine with a pretend screen (following, dragging, pausing, always on top, and capture
+  that fails, is locked out or is stopped by the user), the app's own windows and overlay
+  panels (built, but not shown), and that every English and Dutch string exists.
 - `scripts/build.sh` produces a universal (arm64 + x86_64) app and a DMG. `codesign --verify --strict` passes.
 - The app launches and adds one menu bar item. On macOS 26 the item is hosted by
   Control Center: its window appears when the app starts and disappears when it quits.
@@ -340,8 +341,9 @@ Not verified:
 
 - Behaviour with Spaces, full-screen apps, Mission Control and more than one display, and
   CPU use with several transparent windows.
-- The other hotkeys acting on real windows, the launch-at-login toggle, and the real update
-  (download, mount, swap and relaunch; see [docs/update-test-plan.md](docs/update-test-plan.md)).
+- The other hotkeys acting on real windows, the launch-at-login toggle, and a real update of
+  the installed app from GitHub, including its relaunch
+  (see [docs/update-test-plan.md](docs/update-test-plan.md)).
 
 Run the manual checklist above to check these.
 

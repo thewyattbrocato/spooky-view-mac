@@ -90,10 +90,13 @@ struct AppIdentity {
 @MainActor
 final class AppIdentityCache {
     private var cache: [pid_t: AppIdentity] = [:]
+    private let find: (pid_t) -> AppIdentity?
+
+    init(find: @escaping (pid_t) -> AppIdentity? = AppIdentity.of(pid:)) { self.find = find }
 
     func identity(for pid: pid_t) -> AppIdentity? {
         if let hit = cache[pid] { return hit }
-        guard let identity = AppIdentity.of(pid: pid) else { return nil }
+        guard let identity = find(pid) else { return nil }
         cache[pid] = identity
         return identity
     }

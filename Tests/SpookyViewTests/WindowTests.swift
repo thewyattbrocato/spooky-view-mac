@@ -144,7 +144,7 @@ import Testing
 
 @MainActor @Suite struct OverlaySessionTests {
     fileprivate func session(height: CGFloat = 1000) -> OverlaySession {
-        let session = OverlaySession(targetID: 1, pid: 1)
+        let session = OverlaySession(targetID: 1, pid: 1, panel: HiddenPanel())
         session.primaryHeight = { height }
         session.findDisplay = { _ in (id: 1, bounds: CGRect(x: 0, y: 0, width: 2000, height: height), scale: 2) }
         return session
@@ -162,14 +162,14 @@ import Testing
         #expect(s.panel.frame == NSRect(x: 100, y: 550, width: 300, height: 200))
     }
 
-    @Test func overlayStaysOnAWindowUnderTheMenuBar() throws {
-        let screen = try #require(NSScreen.screens.first)
-        let s = session(height: screen.frame.height)
+    @Test func overlayStaysOnAWindowUnderTheMenuBar() {
+        let height = NSScreen.screens.first?.frame.height ?? 1000   // a build machine may have no screen
+        let s = session(height: height)
         defer { s.close() }
         for y in [CGFloat(0), -40] {
             s.apply(frame: CGRect(x: 100, y: y, width: 300, height: 200),
                     effect: WindowEffect(alpha: 128, alwaysOnTop: false), pinned: false)
-            #expect(s.panel.frame.maxY == screen.frame.height - y)
+            #expect(s.panel.frame.maxY == height - y)
         }
     }
 

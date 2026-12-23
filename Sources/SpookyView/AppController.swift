@@ -14,6 +14,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import AppKit
+import ServiceManagement
 import SpookyCore
 
 @MainActor
@@ -264,7 +265,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMe
 
     private func applyPreferences(_ p: AppPreferences) {
         if p.launchAtLogin != LoginItem.isEnabled {
-            do { try LoginItem.set(p.launchAtLogin) } catch {
+            do {
+                if try LoginItem.set(p.launchAtLogin) == .needsApproval {
+                    UI.showError(L10n.format(.errorLoginItemApproval, AppInfo.name))
+                    SMAppService.openSystemSettingsLoginItems()
+                }
+            } catch {
                 UI.showError(L10n.format(.errorLoginItem, error.localizedDescription))
             }
         }

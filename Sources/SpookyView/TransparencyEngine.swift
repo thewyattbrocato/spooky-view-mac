@@ -17,19 +17,39 @@ import AppKit
 import ScreenCaptureKit
 import SpookyCore
 
+/// What the engine reads from the system; replaced in tests.
+@MainActor
+struct EngineEnvironment {
+    var now: () -> Date = Date.init
+    var screenRecordingGranted: () -> Bool = { Permissions.screenRecordingGranted }
+    var windows: () -> [WindowEntry] = WindowCatalog.onScreenWindows
+    var frontmostPID: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
+    var mouseDown: () -> Bool = { (NSEvent.pressedMouseButtons & 1) != 0 }
+    var identity: (pid_t) -> AppIdentity? = AppIdentity.of(pid:)
+    var subroles: (pid_t) -> [CGWindowID: String] = AXHelper.subroles(of:)
+    var makeSession: (WindowEntry) -> OverlaySession = { OverlaySession(targetID: $0.id, pid: $0.pid) }
+    /// Answers on the main thread; nil when nothing can be captured now.
+    var loadContent: (@escaping @MainActor (CaptureContent?) -> Void) -> Void = { answer in
+        SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { content, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { answer(content) } }
+        }
+    }
+}
+
 /// Applies the rules to every on-screen window, like upstream's
 /// SetWindowsModifications, and keeps the overlays in step with their windows.
 @MainActor
 final class TransparencyEngine {
     private let settingsProvider: () -> Settings
+    private let system: EngineEnvironment
     private var sessions: [CGWindowID: OverlaySession] = [:]
     private var timer: Timer?
-    private let identities = AppIdentityCache()
+    private let identities: AppIdentityCache
     /// Rules compiled from the last settings seen; rebuilt only when they change.
     private var compiled: (settings: Settings, rules: CompiledRules)?
     private var subroles = SubroleCache()
+    private var contentWanted = false
     private var contentRequestInFlight = false
-    private var contentRequestPending = false
     private var lastContentRequest = Date.distantPast
     private var observers: [NSObjectProtocol] = []
 
@@ -40,8 +60,11 @@ final class TransparencyEngine {
     /// The person stopped the recording from the macOS menu bar.
     var onStoppedByUser: (() -> Void)?
 
-    init(settingsProvider: @escaping () -> Settings) {
+    init(system: EngineEnvironment? = nil, settingsProvider: @escaping () -> Settings) {
+        let system = system ?? EngineEnvironment()
+        self.system = system
         self.settingsProvider = settingsProvider
+        identities = AppIdentityCache(find: system.identity)
     }
 
     func start() {
@@ -63,14 +86,15 @@ final class TransparencyEngine {
                 MainActor.assumeIsolated {
                     guard let self, !self.sessions.isEmpty else { return }
                     for session in self.sessions.values { session.screensChanged() }
-                    self.requestContent()
+                    self.contentWanted = true
+                    self.loadContentIfDue()
                 }
             })
         // Sleep stops the capture; do not sit out the retry delay after waking up.
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
                      NSWorkspace.sessionDidBecomeActiveNotification] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.sessions.values.forEach { $0.retryCaptureNow() } }
+                MainActor.assumeIsolated { self?.retryCaptureNow() }
             })
         }
         tick()
@@ -95,6 +119,11 @@ final class TransparencyEngine {
         tick()
     }
 
+    /// The reason for earlier capture failures may be gone.
+    func retryCaptureNow() {
+        for session in sessions.values { session.retryCaptureNow() }
+    }
+
     /// Re-applies the rules now (after settings change).
     func refresh() { tick() }
 
@@ -106,24 +135,24 @@ final class TransparencyEngine {
 
     // MARK: Tracking loop
 
-    private func tick() {
+    func tick() {
         let rules = currentRules()
         // Nothing to show and nothing to remove: leave the window server alone.
         guard !sessions.isEmpty || (rules.canChangeWindows && !isPaused) else {
             identities.prune(keeping: [])  // process ids are reused
             return
         }
-        guard Permissions.screenRecordingGranted else {
+        guard system.screenRecordingGranted() else {
             if !sessions.isEmpty { restoreAll() }
             return
         }
-        let now = Date()
+        let now = system.now()
         let ownPID = getpid()
-        let entries = WindowCatalog.onScreenWindows()
+        let entries = system.windows()
         let targets = entries.filter { WindowCatalog.isUsable($0, ownPID: ownPID) }
-        let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let frontPID = system.frontmostPID()
         let focusedID = targets.first(where: { $0.pid == frontPID })?.id
-        let mouseDown = (NSEvent.pressedMouseButtons & 1) != 0
+        let mouseDown = system.mouseDown()
         var seen = Set<CGWindowID>()
 
         for target in targets {
@@ -163,7 +192,9 @@ final class TransparencyEngine {
 
         keepOverlaysDirectlyAboveTargets(entries)
         // New overlays, and overlays whose capture stopped or could not start.
-        if !contentRequestInFlight, sessions.values.contains(where: { $0.wantsCapture(at: now) }) { requestContent() }
+        if !contentRequestInFlight, sessions.values.contains(where: { $0.wantsCapture(at: now) }) { contentWanted = true }
+        // Last, so that the panels of new overlays are on screen and can be left out of the capture.
+        loadContentIfDue()
     }
 
     private func currentRules() -> CompiledRules {
@@ -179,15 +210,15 @@ final class TransparencyEngine {
         guard let identity = identities.identity(for: target.pid) else { return nil }
         var subrole: String?
         if rules.needsSubrole(appID: identity.appID) {
-            subrole = subroles.subrole(of: target.id, pid: target.pid, now: now) { AXHelper.subroles(of: target.pid) }
+            subrole = subroles.subrole(of: target.id, pid: target.pid, now: now) { system.subroles(target.pid) }
         }
         return rules.effect(for: WindowIdentity(appID: identity.appID, subrole: subrole, title: target.title),
                             isFocused: isFocused)
     }
 
     private func makeSession(for target: WindowEntry) -> OverlaySession {
-        let session = OverlaySession(targetID: target.id, pid: target.pid)
-        session.needsContent = { [weak self] in self?.requestContent() }
+        let session = system.makeSession(target)
+        session.needsContent = { [weak self] in self?.contentWanted = true }
         session.onStoppedByUser = { [weak self] in self?.onStoppedByUser?() }
         sessions[target.id] = session
         return session
@@ -209,48 +240,25 @@ final class TransparencyEngine {
 
     // MARK: Shareable content
 
-    /// Fetches the current displays and windows for ScreenCaptureKit filters.
-    /// Coalesced and throttled to at most one request per half second.
-    private func requestContent() {
-        if contentRequestInFlight {
-            contentRequestPending = true
-            return
-        }
-        let wait = 0.5 - Date().timeIntervalSince(lastContentRequest)
-        if wait > 0 {
-            contentRequestInFlight = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
-                MainActor.assumeIsolated {
-                    self?.contentRequestInFlight = false
-                    self?.requestContent()
-                }
-            }
-            return
-        }
+    /// Fetches the current displays and windows for ScreenCaptureKit filters, when that is
+    /// wanted, one at a time and at most twice per second. The tracking loop calls this too.
+    private func loadContentIfDue() {
+        let now = system.now()
+        // `abs`: the clock can be set back.
+        guard contentWanted, !contentRequestInFlight, abs(now.timeIntervalSince(lastContentRequest)) >= 0.5 else { return }
+        contentWanted = false
         contentRequestInFlight = true
-        lastContentRequest = Date()
-        SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { [weak self] content, _ in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.contentRequestInFlight = false
-                    if let content {
-                        let own = Set(self.sessions.values.map(\.windowNumber))
-                        for session in self.sessions.values {
-                            session.configureCapture(content: content, ownWindowIDs: own)
-                        }
-                    } else {
-                        // For example while the screen is locked; the tracking loop asks again.
-                        let now = Date()
-                        for session in self.sessions.values where session.wantsCapture(at: now) {
-                            session.captureFailed(at: now)
-                        }
-                    }
-                    if self.contentRequestPending {
-                        self.contentRequestPending = false
-                        self.requestContent()
-                    }
-                }
+        lastContentRequest = now
+        system.loadContent { [weak self] content in
+            guard let self else { return }
+            self.contentRequestInFlight = false
+            if let content {
+                let own = Set(self.sessions.values.map(\.windowNumber))
+                for session in self.sessions.values { session.configureCapture(content: content, ownWindowIDs: own) }
+            } else {
+                // For example while the screen is locked; the tracking loop asks again later.
+                let now = self.system.now()
+                for session in self.sessions.values { session.captureFailed(at: now) }
             }
         }
     }

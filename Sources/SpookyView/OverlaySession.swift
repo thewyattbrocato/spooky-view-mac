@@ -54,7 +54,11 @@ enum ScreenGeometry {
 }
 
 /// Borderless panel that never takes focus.
-final class OverlayPanel: NSPanel {
+class OverlayPanel: NSPanel {
+    convenience init() {
+        self.init(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    }
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
     /// AppKit moves windows down to keep them clear of the menu bar. An overlay must stay
@@ -94,10 +98,10 @@ final class OverlaySession {
     private let contentView = OverlayContentView()
     private let backgroundLayer = CALayer()
     private let windowLayer = CALayer()
-    private var backgroundStream: CaptureStream?
-    private var windowStream: CaptureStream?
+    private var backgroundStream: WindowCapturing?
+    private var windowStream: WindowCapturing?
     private var display: ScreenGeometry.Display?
-    private var content: SCShareableContent?
+    private var content: CaptureContent?
     /// One per stream: frames of the background must not hide that the window capture fails.
     private var backgroundRetry = RetryBackoff(first: 0.5, limit: 30)
     private var windowRetry = RetryBackoff(first: 0.5, limit: 30)
@@ -108,18 +112,22 @@ final class OverlaySession {
     /// Called when the person stopped the recording from the macOS menu bar.
     var onStoppedByUser: (() -> Void)?
 
-    /// The current displays; replaced in tests.
+    typealias MakeCapture = (_ onFrame: @escaping @MainActor (IOSurface) -> Void,
+                             _ onStop: @escaping @MainActor (Error?) -> Void) -> WindowCapturing
+
+    /// The system around the overlay; replaced in tests.
+    var makeCapture: MakeCapture = { CaptureStream(onFrame: $0, onStop: $1) }
+    var now: () -> Date = Date.init
     var findDisplay: (CGRect) -> ScreenGeometry.Display? = ScreenGeometry.bestDisplay(for:)
     var primaryHeight: () -> CGFloat = { ScreenGeometry.primaryHeight }
 
     var windowNumber: CGWindowID { CGWindowID(max(panel.windowNumber, 0)) }
 
-    init(targetID: CGWindowID, pid: pid_t) {
+    init(targetID: CGWindowID, pid: pid_t, panel: OverlayPanel? = nil) {
         self.targetID = targetID
         self.pid = pid
-        panel = OverlayPanel(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
-                             styleMask: [.borderless, .nonactivatingPanel],
-                             backing: .buffered, defer: false)
+        let panel = panel ?? OverlayPanel()
+        self.panel = panel
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -247,7 +255,7 @@ final class OverlaySession {
             panel.ignoresMouseEvents = false
             windowLayer.isHidden = false
             // Start at once from the content seen last, if the window is in it.
-            if let content, content.windows.contains(where: { $0.windowID == targetID }) {
+            if let content, content.hasWindow(targetID) {
                 startWindowStream(content: content)
             } else {
                 needsContent?()
@@ -285,7 +293,7 @@ final class OverlaySession {
     }
 
     /// Nothing could be captured; `wantsCapture` asks again later, less and less often.
-    func captureFailed(at now: Date = Date()) {
+    func captureFailed(at now: Date) {
         if backgroundStream == nil { backgroundRetry.failed(at: now) }
         if pinned && windowStream == nil { windowRetry.failed(at: now) }
     }
@@ -309,49 +317,48 @@ final class OverlaySession {
 
     /// (Re)starts capture with fresh shareable content. `ownWindowIDs` are all
     /// overlay panels, which must never appear in any capture.
-    func configureCapture(content: SCShareableContent, ownWindowIDs: Set<CGWindowID>) {
+    func configureCapture(content: CaptureContent, ownWindowIDs: Set<CGWindowID>) {
         self.content = content
-        guard let display, let scDisplay = content.displays.first(where: { $0.displayID == display.id }) else {
-            captureFailed()
+        guard let display,
+              let filter = content.displayFilter(display.id, excluding: ownWindowIDs.union([targetID])) else {
+            captureFailed(at: now())
             return
         }
-        let excluded = content.windows.filter { $0.windowID == targetID || ownWindowIDs.contains($0.windowID) }
-        let filter = SCContentFilter(display: scDisplay, excludingWindows: excluded)
         if let stream = backgroundStream {
             stream.update(filter: filter)
             stream.update(configuration: backgroundConfiguration())
         } else {
-            let stream = CaptureStream(
-                onFrame: { [weak self] surface in self?.received(surface, background: true) },
-                onStop: { [weak self] error in self?.captureStopped(background: true, error: error) })
+            let stream = makeCapture(
+                { [weak self] surface in self?.received(surface, background: true) },
+                { [weak self] error in self?.captureStopped(background: true, error: error) })
             backgroundStream = stream
             stream.start(filter: filter, configuration: backgroundConfiguration())
         }
         if pinned { startWindowStream(content: content) }
     }
 
-    private func startWindowStream(content: SCShareableContent) {
+    private func startWindowStream(content: CaptureContent) {
         guard windowStream == nil else { return }
-        guard let window = content.windows.first(where: { $0.windowID == targetID }) else {
-            windowRetry.failed(at: Date())
+        guard let filter = content.windowFilter(targetID) else {
+            windowRetry.failed(at: now())
             return
         }
-        let stream = CaptureStream(
-            onFrame: { [weak self] surface in self?.received(surface, background: false) },
-            onStop: { [weak self] error in self?.captureStopped(background: false, error: error) })
+        let stream = makeCapture(
+            { [weak self] surface in self?.received(surface, background: false) },
+            { [weak self] error in self?.captureStopped(background: false, error: error) })
         windowStream = stream
-        stream.start(filter: SCContentFilter(desktopIndependentWindow: window), configuration: windowConfiguration())
+        stream.start(filter: filter, configuration: windowConfiguration())
     }
 
     private func captureStopped(background: Bool, error: Error?) {
         if background {
             backgroundStream = nil
             backgroundLayer.contents = nil
-            backgroundRetry.failed(at: Date())
+            backgroundRetry.failed(at: now())
         } else {
             windowStream = nil
             windowLayer.contents = nil
-            windowRetry.failed(at: Date())
+            windowRetry.failed(at: now())
         }
         if CaptureStopReason(error) == .user { onStoppedByUser?() }
     }

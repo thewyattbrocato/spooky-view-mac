@@ -204,9 +204,11 @@ final class UpdateController {
         NSApp.activate()
         switch alert.runModal() {
         case .alertFirstButtonReturn: NSWorkspace.shared.open(update.releasePageURL)
-        case .alertSecondButtonReturn where hasDownload: NSWorkspace.shared.activateFileViewerSelecting([updater.downloadedDMG])
+        case .alertSecondButtonReturn where hasDownload:
+            NSWorkspace.shared.activateFileViewerSelecting([updater.downloadedDMG])
+            return  // keep the disk image that is now shown
         default: break
         }
-        if !hasDownload { updater.cleanUp() }
+        updater.cleanUp()
     }
 }

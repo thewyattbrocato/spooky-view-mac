@@ -64,7 +64,7 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case updateRelaunchFailedTitle, updateRelaunchFailedText
     case updateDetailNotWritable, updateDetailWrongApp, updateDetailMountFailed, updateDetailReplaceFailed
     // Errors
-    case errorTitle, errorSaveSettings, errorCorruptSettings, errorLoginItem
+    case errorTitle, errorSaveSettings, errorCorruptSettings, errorLoginItem, errorLoginItemApproval
 }
 
 public enum L10n {
@@ -214,6 +214,7 @@ public enum L10n {
         .errorSaveSettings: "Could not save settings. Modifications are not stored.",
         .errorCorruptSettings: "The stored settings could not be read. Default settings are used.",
         .errorLoginItem: "Could not change the login item: %@",
+        .errorLoginItemApproval: "Opening %@ at login is switched off in macOS. Switch it on in System Settings › General › Login Items.",
     ]
 
     static let dutch: [L10nKey: String] = [
@@ -339,5 +340,6 @@ public enum L10n {
         .errorSaveSettings: "Kon instellingen niet opslaan. Wijzigingen zijn niet opgeslagen.",
         .errorCorruptSettings: "De opgeslagen instellingen konden niet worden gelezen. Standaardinstellingen worden gebruikt.",
         .errorLoginItem: "Kon het inloggen-onderdeel niet aanpassen: %@",
+        .errorLoginItemApproval: "Het openen van %@ bij het inloggen is uitgeschakeld in macOS. Schakel het in bij Systeeminstellingen › Algemeen › Inloggen.",
     ]
 }

@@ -29,9 +29,13 @@ enum ProcessRunner {
         process.standardOutput = out
         process.standardError = err
         try process.run()
-        // Read before waiting so a full pipe cannot block the child.
+        // Read both at the same time and before waiting: a full pipe blocks the child, and it
+        // would never close the other one.
+        var error = Data()
+        let errorRead = DispatchGroup()
+        DispatchQueue.global().async(group: errorRead) { error = err.fileHandleForReading.readDataToEndOfFile() }
         let output = out.fileHandleForReading.readDataToEndOfFile()
-        let error = err.fileHandleForReading.readDataToEndOfFile()
+        errorRead.wait()
         process.waitUntilExit()
         return Result(status: process.terminationStatus, output: output,
                       error: String(data: error, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
@@ -82,8 +86,19 @@ struct SelfUpdater {
         case install(String)
     }
 
-    let client: HTTPClient = URLSessionClient()
-    let appURL: URL = Bundle.main.bundleURL
+    typealias Download = @Sendable (URLRequest) async throws -> (file: URL, status: Int)
+
+    // Replaced in tests.
+    var client: HTTPClient = URLSessionClient()
+    var download: Download = { request in
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        let (file, response) = try await session.download(for: request)
+        return (file, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+    var appURL: URL = Bundle.main.bundleURL
+    var bundleID = Bundle.main.bundleIdentifier ?? ""
+
     let workFolder = FileManager.default.temporaryDirectory
         .appendingPathComponent("SpookyViewUpdate-\(UUID().uuidString)")
 
@@ -99,12 +114,9 @@ struct SelfUpdater {
         guard checksumResponse.statusCode == 200 else { throw Failure.download("HTTP \(checksumResponse.statusCode)") }
         let checksumText = String(data: checksumResponse.data, encoding: .utf8) ?? ""
         do {
-            let session = URLSession(configuration: .ephemeral)
-            defer { session.finishTasksAndInvalidate() }
-            let (temporary, response) = try await session.download(for: UpdateChecker.request(version: AppInfo.version, url: update.dmgURL))
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-                throw Failure.download("HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)")
-            }
+            let (temporary, status) = try await download(UpdateChecker.request(version: AppInfo.version, url: update.dmgURL))
+            defer { try? FileManager.default.removeItem(at: temporary) }  // gone after the move
+            guard status == 200 else { throw Failure.download("HTTP \(status)") }
             try FileManager.default.moveItem(at: temporary, to: downloadedDMG)
         } catch let failure as Failure { throw failure } catch { throw Failure.download(error.localizedDescription) }
         do {
@@ -120,7 +132,7 @@ struct SelfUpdater {
 
     func install(_ update: AvailableUpdate) throws {
         guard UpdateInstallLocation.canSelfReplace(bundleURL: appURL) else { throw Failure.install("not an app bundle") }
-        let expected = BundleSummary(identifier: Bundle.main.bundleIdentifier ?? "", version: update.version.description)
+        let expected = BundleSummary(identifier: bundleID, version: update.version.description)
         do { try installer.install(dmg: downloadedDMG, plan: plan, expected: expected) } catch {
             throw Failure.install((error as? InstallError)?.explanation() ?? error.localizedDescription)
         }
