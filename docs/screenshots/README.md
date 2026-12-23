@@ -21,6 +21,8 @@ permission, so these were captured honestly without faking anything. Each window
   of the sources where only the render step differs: `NSApp.appearance` is `.darkAqua` and the content view
   is painted with the dark window background before it is drawn. The windows, text and controls are
   the app's own; nothing is drawn by hand. The app source in this repository is not changed.
+- **Settings, since the hotkeys changed.** `app-settings-*.png` were rendered from the same window in a
+  scratch copy of the tests, without showing it, at double size and then scaled down.
 
 ## Still missing (need a Mac with Screen Recording granted)
 

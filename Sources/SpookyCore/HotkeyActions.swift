@@ -25,17 +25,20 @@ public enum HotkeyAction: Int, CaseIterable, Sendable {
     case reduceBackgroundTransparency = 6   // upstream Ctrl+Shift+End
     case toggleAlwaysOnTop = 7           // upstream Ctrl+Shift+=
 
-    /// Mac default key, always with Control+Option held.
+    /// Mac default key, always with Control+Option+Command held.
     /// MacBook keyboards have no Insert, Home, End or Page keys, so those became
-    /// letters and arrow keys (Page Up/Down ≈ Fn+↑/↓, Home/End ≈ Fn+←/→).
+    /// letters and arrow keys (Page Up/Down ≈ Fn+↑/↓). V and N are the keys to the left and
+    /// right of B, which switches the value they change. ← and → are not used, because
+    /// Rectangle moves windows between displays with them; it has all of the keys that
+    /// were used here with only Control+Option.
     public var defaultKey: HotkeyKey {
         switch self {
         case .toggleTransparency: return .letterT
         case .toggleSeparateBackground: return .letterB
         case .increaseForegroundTransparency: return .upArrow
         case .reduceForegroundTransparency: return .downArrow
-        case .increaseBackgroundTransparency: return .leftArrow
-        case .reduceBackgroundTransparency: return .rightArrow
+        case .increaseBackgroundTransparency: return .letterV
+        case .reduceBackgroundTransparency: return .letterN
         case .toggleAlwaysOnTop: return .equals
         }
     }
@@ -55,7 +58,7 @@ public enum HotkeyAction: Int, CaseIterable, Sendable {
 
 /// Keys used by the default hotkeys, with their macOS virtual key codes.
 public enum HotkeyKey: Sendable {
-    case letterT, letterB, upArrow, downArrow, leftArrow, rightArrow, equals
+    case letterT, letterB, letterV, letterN, upArrow, downArrow, equals
 
     /// Carbon virtual key code (kVK_*).
     public var keyCode: UInt32 {
@@ -64,8 +67,8 @@ public enum HotkeyKey: Sendable {
         case .letterB: return 0x0B
         case .upArrow: return 0x7E
         case .downArrow: return 0x7D
-        case .leftArrow: return 0x7B
-        case .rightArrow: return 0x7C
+        case .letterV: return 0x09
+        case .letterN: return 0x2D
         case .equals: return 0x18
         }
     }
@@ -77,18 +80,18 @@ public enum HotkeyKey: Sendable {
         case .letterB: return "B"
         case .upArrow: return "↑"
         case .downArrow: return "↓"
-        case .leftArrow: return "←"
-        case .rightArrow: return "→"
+        case .letterV: return "V"
+        case .letterN: return "N"
         case .equals: return "="
         }
     }
 }
 
 public enum HotkeyLogic {
-    /// Modifier symbols shown for every default hotkey (Control + Option).
-    public static let modifierSymbols = "⌃⌥"
+    /// Modifier symbols shown for every default hotkey (Control + Option + Command).
+    public static let modifierSymbols = "⌃⌥⌘"
 
-    /// Display text for an action's key, e.g. "⌃⌥T".
+    /// Display text for an action's key, e.g. "⌃⌥⌘T".
     public static func shortcutText(_ action: HotkeyAction) -> String {
         modifierSymbols + action.defaultKey.symbol
     }

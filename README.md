@@ -161,15 +161,19 @@ How the install swap is tested by hand: [docs/update-test-plan.md](docs/update-t
 
 ## Keyboard shortcuts
 
-Hotkeys are off by default: turn them on in Settings › **Enable hotkeys**. All use **Control + Option**.
+Hotkeys are off by default: turn them on in Settings › **Enable hotkeys**. All use **Control + Option + Command**.
 
 | Shortcut | Action |
 |---|---|
-| ⌃⌥T | Enable or disable transparency |
-| ⌃⌥↑ / ⌃⌥↓ | Increase / reduce transparency (active window) |
-| ⌃⌥← / ⌃⌥→ | Increase / reduce transparency (inactive windows) |
-| ⌃⌥B | Enable or disable the separate inactive value |
-| ⌃⌥= | Enable or disable always on top |
+| ⌃⌥⌘T | Enable or disable transparency |
+| ⌃⌥⌘↑ / ⌃⌥⌘↓ | Increase / reduce transparency (active window) |
+| ⌃⌥⌘V / ⌃⌥⌘N | Increase / reduce transparency (inactive windows) |
+| ⌃⌥⌘B | Enable or disable the separate inactive value |
+| ⌃⌥⌘= | Enable or disable always on top |
+
+V and N are the keys to the left and right of B. Version 1.1.0 and earlier used Control + Option
+only, with ← and → for inactive windows. All of those are also default shortcuts of the window
+manager Rectangle, so they changed.
 
 ## FAQ
 
@@ -233,17 +237,17 @@ order (up to 0.1 s).
 Hotkeys are off by default (Settings › Enable hotkeys). They act on the active
 window's rule: its window rule, else its app rule. If the app has no rule, one is
 created at 50 %. MacBooks have no Insert, Home, End or Page keys, so the keys moved;
-all use **Control + Option**:
+all use **Control + Option + Command**, which does not clash with the defaults of Rectangle:
 
 | Upstream | Mac | Action |
 |---|---|---|
-| Ctrl+Shift+Insert | ⌃⌥T | Enable or disable transparency |
-| Ctrl+Shift+Page Up | ⌃⌥↑ | Increase transparency (active window) |
-| Ctrl+Shift+Page Down | ⌃⌥↓ | Reduce transparency (active window) |
-| Ctrl+Shift+Delete | ⌃⌥B | Enable or disable the separate inactive value |
-| Ctrl+Shift+Home | ⌃⌥← | Increase transparency (inactive windows) |
-| Ctrl+Shift+End | ⌃⌥→ | Reduce transparency (inactive windows) |
-| Ctrl+Shift+= | ⌃⌥= | Enable or disable always on top |
+| Ctrl+Shift+Insert | ⌃⌥⌘T | Enable or disable transparency |
+| Ctrl+Shift+Page Up | ⌃⌥⌘↑ | Increase transparency (active window) |
+| Ctrl+Shift+Page Down | ⌃⌥⌘↓ | Reduce transparency (active window) |
+| Ctrl+Shift+Delete | ⌃⌥⌘B | Enable or disable the separate inactive value |
+| Ctrl+Shift+Home | ⌃⌥⌘V | Increase transparency (inactive windows) |
+| Ctrl+Shift+End | ⌃⌥⌘N | Reduce transparency (inactive windows) |
+| Ctrl+Shift+= | ⌃⌥⌘= | Enable or disable always on top |
 
 ## Permissions
 
@@ -278,7 +282,7 @@ Do these on the target Mac after installing and granting both permissions:
    or switch to **Title contains**, **Add**, and give it a different opacity.
 9. Tick **Always on top** for an app, **Apply**, then click another app's window
    over it: a floating copy stays on top, and clicking it brings the real window forward.
-10. Settings › **Enable hotkeys**, **OK**; in another app press ⌃⌥T, ⌃⌥↑ and ⌃⌥↓
+10. Settings › **Enable hotkeys**, **OK**; in another app press ⌃⌥⌘T, ⌃⌥⌘↑ and ⌃⌥⌘↓
     and watch the opacity change; with Setup open, the change shows there too.
 11. Menu › **Pause**: the ghost dims, and windows keep their current look but stop
     following focus changes. With **Restore windows on pause** on, pausing makes
@@ -327,13 +331,15 @@ Verified on a build Mac (Apple silicon, macOS 26.7.3 and 27.2):
 - The `--self-test` run shows the menu, the Setup, Settings, Welcome, Add app and Add
   window windows, and the About credits, in English and Dutch.
 
-Measured on a real screen with the code of version 1.1.0 (macOS 27.2, one display), and
-not repeated yet for the changes to the overlay code since then:
+**The changes to the overlay code since version 1.1.0 have not been checked on a real
+screen.** They are only covered by the tests above, with pretend displays and captures.
+These were measured on a real screen with the code of version 1.1.0 (macOS 27.2, one
+display), and not repeated since:
 
 - A window at 50 % shows the right blend of itself and what is behind it, the overlay
   follows the window when it moves, disappears during a drag and is back in line after it,
   and a click reaches the window below it. Overlays of other apps keep following while one
-  app hangs. ⌃⌥T turns the effect on and off.
+  app hangs. The hotkey for transparency (⌃⌥T then) turns the effect on and off.
 - The colours in the floating "always on top" copy were slightly off on a display with a
   wide colour range: pure red showed as (234, 51, 35). This is a known fault.
 
@@ -342,8 +348,8 @@ Not verified:
 - Behaviour with Spaces, full-screen apps, Mission Control, more than one display and the
   lock screen, and CPU use with several transparent windows. What is captured on several
   displays, and starting again after unlocking, is tested with pretend displays only.
-- The other hotkeys acting on real windows, the launch-at-login toggle, and a real update of
-  the installed app from GitHub, including its relaunch
+- The new default hotkeys (⌃⌥⌘) on real windows and next to Rectangle, the launch-at-login
+  toggle, and a real update of the installed app from GitHub, including its relaunch
   (see [docs/update-test-plan.md](docs/update-test-plan.md)).
 
 Run the manual checklist above to check these.

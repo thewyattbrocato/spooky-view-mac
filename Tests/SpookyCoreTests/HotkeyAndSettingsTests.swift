@@ -72,7 +72,7 @@ import Testing
     @Test func defaultKeysAreUniqueAndShown() {
         let codes = HotkeyAction.allCases.map { $0.defaultKey.keyCode }
         #expect(Set(codes).count == HotkeyAction.allCases.count)
-        #expect(HotkeyLogic.shortcutText(.toggleTransparency) == "⌃⌥T")
+        #expect(HotkeyLogic.shortcutText(.toggleTransparency) == "⌃⌥⌘T")
         #expect(HotkeyAction.allCases.map(\.rawValue) == [1, 2, 3, 4, 5, 6, 7])
     }
 }
