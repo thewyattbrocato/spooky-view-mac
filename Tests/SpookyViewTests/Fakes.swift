@@ -20,13 +20,17 @@ final class HiddenPanel: OverlayPanel {
     let onFrame: @MainActor (IOSurface) -> Void
     let onStop: @MainActor (Error?) -> Void
     nonisolated(unsafe) var isRunning = false
+    nonisolated(unsafe) private(set) var configuration: SCStreamConfiguration!
     init(onFrame: @escaping @MainActor (IOSurface) -> Void, onStop: @escaping @MainActor (Error?) -> Void) {
         self.onFrame = onFrame
         self.onStop = onStop
     }
-    nonisolated func start(filter: SCContentFilter, configuration: SCStreamConfiguration) { isRunning = true }
+    nonisolated func start(filter: SCContentFilter, configuration: SCStreamConfiguration) {
+        isRunning = true
+        self.configuration = configuration
+    }
     nonisolated func update(filter: SCContentFilter) {}
-    nonisolated func update(configuration: SCStreamConfiguration) {}
+    nonisolated func update(configuration: SCStreamConfiguration) { self.configuration = configuration }
     nonisolated func stop() { isRunning = false }
 
     func sendFrame() { onFrame(IOSurface(properties: [.width: 2, .height: 2, .bytesPerElement: 4])!) }
@@ -56,6 +60,8 @@ struct FakeContent: CaptureContent {
     /// The display is there and the screen is unlocked.
     var canCapture = true
     var displays: Set<CGDirectDisplayID> = [1]
+    /// Where the displays are, in window-server coordinates; the first is the main one.
+    var arrangement: [ScreenGeometry.Display] = [(id: 1, bounds: CGRect(x: 0, y: 0, width: 1500, height: 1000), scale: 2)]
     /// When set, answers wait until the test takes them.
     var holdsAnswers = false
     var heldAnswers: [() -> Void] = []
@@ -86,8 +92,8 @@ struct FakeContent: CaptureContent {
         system.makeSession = { [unowned self] window in
             let session = OverlaySession(targetID: window.id, pid: window.pid, panel: HiddenPanel())
             session.now = { [unowned self] in now }
-            session.primaryHeight = { 1000 }
-            session.findDisplay = { _ in (id: 1, bounds: CGRect(x: 0, y: 0, width: 1500, height: 1000), scale: 2) }
+            session.primaryHeight = { [unowned self] in arrangement[0].bounds.height }
+            session.findDisplay = { [unowned self] in ScreenGeometry.bestDisplay(for: $0, among: arrangement) }
             session.makeCapture = { [unowned self] onFrame, onStop in
                 let capture = FakeCapture(onFrame: onFrame, onStop: onStop)
                 captures.append(capture)
@@ -107,6 +113,12 @@ struct FakeContent: CaptureContent {
                                    title: nil, layer: 0, alpha: 1))
         let index = settings.addApp(appID: "app\(pid)")
         settings.apps[index].settings = ModificationSettings(enabled: true, alwaysOnTop: alwaysOnTop, foreground: alpha)
+    }
+
+    /// Moves or resizes the first window.
+    func place(_ frame: CGRect) {
+        let w = windows[0]
+        windows[0] = WindowEntry(id: w.id, pid: w.pid, frame: frame, title: nil, layer: 0, alpha: 1)
     }
 
     /// Lets the 10 Hz loop run for a while; `each` runs after every step.

@@ -317,7 +317,7 @@ Verified on a build Mac (Apple silicon, macOS 26.7.3 and 27.2):
   steps, settings persistence (including old or corrupt data), the update logic (version
   comparison, release parsing, the request, the daily schedule, checksums and a complete
   install from a real disk image, with the download answered by the test), the overlay
-  engine with a pretend screen (following, dragging, pausing, always on top, and capture
+  engine with pretend displays (following, dragging, pausing, always on top, and capture
   that fails, is locked out or is stopped by the user), the app's own windows and overlay
   panels (built, but not shown), and that every English and Dutch string exists.
 - `scripts/build.sh` produces a universal (arm64 + x86_64) app and a DMG. `codesign --verify --strict` passes.

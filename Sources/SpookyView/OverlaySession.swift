@@ -35,21 +35,19 @@ enum ScreenGeometry {
 
     typealias Display = (id: CGDirectDisplayID, bounds: CGRect, scale: CGFloat)
 
-    /// The display that shows most of a window (window-server coordinates).
-    static func bestDisplay(for rect: CGRect) -> Display? {
-        var best: (CGDirectDisplayID, CGRect, CGFloat)?
-        var bestArea: CGFloat = 0
-        for screen in NSScreen.screens {
-            guard let id = displayID(of: screen) else { continue }
-            let bounds = CGDisplayBounds(id)
-            let overlap = bounds.intersection(rect)
-            let area = overlap.isNull ? 0 : overlap.width * overlap.height
-            if area > bestArea {
-                bestArea = area
-                best = (id, bounds, screen.backingScaleFactor)
-            }
+    static func displays() -> [Display] {
+        NSScreen.screens.compactMap { screen in
+            displayID(of: screen).map { (id: $0, bounds: CGDisplayBounds($0), scale: screen.backingScaleFactor) }
         }
-        return best.map { (id: $0.0, bounds: $0.1, scale: $0.2) }
+    }
+
+    /// The display that shows most of a window (window-server coordinates); nil when none does.
+    static func bestDisplay(for rect: CGRect, among displays: [Display] = displays()) -> Display? {
+        func area(_ display: Display) -> CGFloat {
+            let overlap = display.bounds.intersection(rect)
+            return overlap.isNull ? 0 : overlap.width * overlap.height
+        }
+        return displays.max { area($0) < area($1) }.flatMap { area($0) > 0 ? $0 : nil }
     }
 }
 
@@ -96,8 +94,8 @@ final class OverlaySession {
 
     let panel: OverlayPanel
     private let contentView = OverlayContentView()
-    private let backgroundLayer = CALayer()
-    private let windowLayer = CALayer()
+    let backgroundLayer = CALayer()
+    let windowLayer = CALayer()
     private var backgroundStream: WindowCapturing?
     private var windowStream: WindowCapturing?
     private var display: ScreenGeometry.Display?
@@ -118,7 +116,7 @@ final class OverlaySession {
     /// The system around the overlay; replaced in tests.
     var makeCapture: MakeCapture = { CaptureStream(onFrame: $0, onStop: $1) }
     var now: () -> Date = Date.init
-    var findDisplay: (CGRect) -> ScreenGeometry.Display? = ScreenGeometry.bestDisplay(for:)
+    var findDisplay: (CGRect) -> ScreenGeometry.Display? = { ScreenGeometry.bestDisplay(for: $0) }
     var primaryHeight: () -> CGFloat = { ScreenGeometry.primaryHeight }
 
     var windowNumber: CGWindowID { CGWindowID(max(panel.windowNumber, 0)) }
