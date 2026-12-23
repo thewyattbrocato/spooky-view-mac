@@ -42,12 +42,6 @@ import Testing
         let service = FakeService(.notRegistered, afterRegister: .notRegistered, error: CocoaError(.fileNoSuchFile))
         #expect(throws: CocoaError.self) { try LoginItem.set(true, service: service) }
     }
-
-    @Test func anItemWaitingForApprovalCanBeRemoved() throws {
-        let service = FakeService(.requiresApproval)
-        #expect(try LoginItem.set(false, service: service) == .done)
-        #expect(service.calls == ["unregister"])
-    }
 }
 
 @Suite struct ProcessRunnerTests {

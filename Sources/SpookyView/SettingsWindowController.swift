@@ -138,7 +138,7 @@ enum LoginItem {
             }
             return service.status == .requiresApproval ? .needsApproval : .done
         }
-        if service.status == .enabled || service.status == .requiresApproval { try service.unregister() }
+        if service.status == .enabled { try service.unregister() }
         return .done
     }
 }
