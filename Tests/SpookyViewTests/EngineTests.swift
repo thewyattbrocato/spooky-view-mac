@@ -84,6 +84,38 @@ import Testing
         check()
     }
 
+    @Test func aWindowThatIsListedLateIsLeftOutAsSoonAsItIs() {
+        mac.unlisted = [1]
+        mac.add(1)
+        mac.run(1)
+        #expect(mac.captures[0].excluded?.contains(1) == false)
+        mac.unlisted = []
+        mac.run(2)
+        #expect(mac.captures[0].excluded?.contains(1) == true)
+    }
+
+    /// The capture of the old display goes on, so nothing looks broken from the outside.
+    @Test(arguments: [true, false]) func aMoveToAnotherDisplayIsMadeUpForLater(isLocked: Bool) {
+        mac.arrangement.append((id: 2, bounds: CGRect(x: 1500, y: 0, width: 1500, height: 1000), scale: 1))
+        mac.displays = [1, 2]
+        mac.add(1)
+        mac.run(1)
+        #expect(mac.captures[0].display == 1)
+        if isLocked { mac.canCapture = false } else { mac.displays = [1] }
+        mac.place(CGRect(x: 1700, y: 100, width: 300, height: 200))
+        mac.run(120)
+        #expect(mac.captures[0].display == 1)
+        #expect(mac.loads.count < 25)
+        // Not only after the longest wait, but at once after unlocking.
+        #expect(mac.runUntilAsked(within: 31))
+        mac.canCapture = true
+        mac.displays = [1, 2]
+        mac.engine.retryCaptureNow()
+        mac.run(0.6)
+        #expect(mac.captures[0].display == 2)
+        #expect(mac.running == 1)
+    }
+
     /// Something may never be listed; that must not become a question twice a second.
     @Test func aWindowThatIsNeverListedIsAskedForLessAndLessOften() {
         mac.add(1)
@@ -171,8 +203,7 @@ import Testing
         defer { mac.engine.stop() }
         mac.run(120)
         // Just after a failed try the next one is ten seconds away.
-        let loads = mac.loads.count
-        while mac.loads.count == loads { mac.run(0.1) }
+        #expect(mac.runUntilAsked(within: 31))
         mac.canCapture = true
         mac.run(0.6)
         #expect(mac.running == 0)

@@ -241,6 +241,31 @@ import Testing
         #expect(working.apps[0].windows == live.apps[0].windows)
     }
 
+    /// Setup has another rule for the window than the live settings, which is not applied yet.
+    /// It takes the step from its own value and does not jump to the value of the live rule.
+    @Test(arguments: [true, false]) func anotherWindowRuleTakesItsOwnStep(liveIsWindowRule: Bool) {
+        let inbox = WindowIdentity(appID: window.appID, title: "Inbox")
+        var live = copy(ModificationSettings(enabled: true, foreground: 100))
+        if liveIsWindowRule {
+            live.addWindow(appIndex: 0, kind: .titleContains, pattern: "Inbox")
+            live.apps[0].windows[0].settings = ModificationSettings(enabled: true, foreground: 100)
+        }
+        var working = copy(ModificationSettings(enabled: true, foreground: 100))
+        working.addWindow(appIndex: 0, kind: .titleContains, pattern: "In")
+        working.apps[0].windows[0].settings = ModificationSettings(enabled: false, foreground: 150)
+        var expected = working
+        HotkeyLogic.apply(.increaseForegroundTransparency, to: &expected, window: inbox)
+        let step = HotkeyLogic.apply(.increaseForegroundTransparency, to: &live, window: inbox)
+        HotkeyLogic.mirror(.increaseForegroundTransparency, from: live, step, to: &working, window: inbox)
+        #expect(working == expected)
+        #expect(working.apps[0].windows[0].settings.foreground < 150)
+        #expect(working.apps[0].windows[0].settings.foreground > 100)
+        // A switch does take over what the hotkey did: on is on in both.
+        let toggle = HotkeyLogic.apply(.toggleTransparency, to: &live, window: inbox)
+        HotkeyLogic.mirror(.toggleTransparency, from: live, toggle, to: &working, window: inbox)
+        #expect(working.apps[0].windows[0].settings.enabled == live[toggle].enabled)
+    }
+
     @Test func aNewAppIsAddedWithTheLiveRule() {
         var live = Settings()
         var working = Settings()

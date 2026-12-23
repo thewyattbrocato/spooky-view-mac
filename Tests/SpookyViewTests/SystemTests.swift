@@ -163,7 +163,10 @@ import Testing
         #expect(installedVersion == "2.0.0")
         #expect(!FileManager.default.fileExists(atPath: updater.workFolder.path))
         #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("downloaded.tmp").path))
-        #expect(try !String(decoding: tool("/sbin/mount").output, as: UTF8.self).contains("SpookyViewMount"))
+        // Only this disk image: another run of the tests may have its own mounted.
+        let attached = try tool("/usr/bin/hdiutil", "info")
+        #expect(attached.status == 0)
+        #expect(!String(decoding: attached.output, as: UTF8.self).contains(updater.workFolder.lastPathComponent))
     }
 
     @Test func aWrongChecksumIsRefused() async throws {

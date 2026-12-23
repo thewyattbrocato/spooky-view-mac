@@ -24,6 +24,7 @@ final class HiddenPanel: OverlayPanel {
 final class FakeFilter: SCContentFilter, @unchecked Sendable {
     /// For a display: the windows that are left out.
     var excluded: Set<CGWindowID>?
+    var display: CGDirectDisplayID?
 }
 
 /// One capture of the overlay code, answered by the test.
@@ -37,6 +38,7 @@ final class FakeFilter: SCContentFilter, @unchecked Sendable {
     let target: CGWindowID
     /// The windows a capture of the display leaves out; nil for the capture of one window.
     var excluded: Set<CGWindowID>? { filter?.excluded }
+    var display: CGDirectDisplayID? { filter?.display }
 
     init(target: CGWindowID, onFrame: @escaping @MainActor (IOSurface) -> Void,
          onStop: @escaping @MainActor (Error?) -> Void) {
@@ -69,6 +71,7 @@ struct FakeContent: CaptureContent {
         guard displays.contains(id) else { return nil }
         let filter = FakeFilter()
         filter.excluded = excluding.intersection(windows)
+        filter.display = id
         return filter
     }
     func windowFilter(_ id: CGWindowID) -> SCContentFilter? { windows.contains(id) ? FakeFilter() : nil }
@@ -106,6 +109,8 @@ final class MemoryStore: KeyValueStore {
     private var listedPanels: Set<CGWindowID> = []
     /// The system never lists new panels.
     var hidesPanels = false
+    /// Windows the system does not list for capturing (yet).
+    var unlisted: Set<CGWindowID> = []
 
     private(set) var captures: [FakeCapture] = []
     private(set) var sessions: [OverlaySession] = []
@@ -131,7 +136,7 @@ final class MemoryStore: KeyValueStore {
         system.loadContent = { [unowned self] answer in
             loads.append(now)
             let reply = { [unowned self] in
-                let known = listedPanels.union(windows.map(\.id))
+                let known = listedPanels.union(windows.map(\.id)).subtracting(unlisted)
                 answer(canCapture ? FakeContent(displays: displays, windows: known) : nil)
             }
             if holdsAnswers { heldAnswers.append(reply) } else { reply() }
@@ -171,6 +176,14 @@ final class MemoryStore: KeyValueStore {
     func place(_ frame: CGRect) {
         let w = windows[0]
         windows[0] = WindowEntry(id: w.id, pid: w.pid, frame: frame, title: nil, layer: 0, alpha: 1)
+    }
+
+    /// Runs until the engine asks the system for its windows again; false when it does not.
+    func runUntilAsked(within seconds: Double) -> Bool {
+        let before = loads.count
+        let end = now.addingTimeInterval(seconds)
+        while loads.count == before, now < end { run(0.1) }
+        return loads.count > before
     }
 
     /// Lets the 10 Hz loop run for a while; `each` runs after every step.

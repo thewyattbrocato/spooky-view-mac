@@ -318,13 +318,18 @@ final class OverlaySession {
     }
 
     /// (Re)starts capture with fresh shareable content. `ownWindowIDs` are all
-    /// overlay panels, which must never appear in any capture.
-    func configureCapture(content: CaptureContent, ownWindowIDs: Set<CGWindowID>) {
+    /// overlay panels, which must never appear in any capture. Returns false when the
+    /// window's display is not in the content (yet).
+    @discardableResult
+    func configureCapture(content: CaptureContent, ownWindowIDs: Set<CGWindowID>) -> Bool {
         self.content = content
-        guard let display,
-              let filter = content.displayFilter(display.id, excluding: ownWindowIDs.union([targetID])) else {
+        guard let display else {
             captureFailed(at: now())
-            return
+            return true  // `needsContent` follows when it is on a display again
+        }
+        guard let filter = content.displayFilter(display.id, excluding: ownWindowIDs.union([targetID])) else {
+            captureFailed(at: now())
+            return false
         }
         if let stream = backgroundStream {
             stream.update(filter: filter)
@@ -337,6 +342,7 @@ final class OverlaySession {
             stream.start(filter: filter, configuration: backgroundConfiguration())
         }
         if pinned { startWindowStream(content: content) }
+        return true
     }
 
     private func startWindowStream(content: CaptureContent) {

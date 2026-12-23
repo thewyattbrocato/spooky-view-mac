@@ -109,7 +109,7 @@ import Testing
             _ = cache.subrole(of: 1, pid: 9, now: start.addingTimeInterval(Double(tick) / 10)) { fetches += 1; return nil }
         }
         #expect(fetches > 5)   // it does keep trying
-        #expect(fetches < 25)  // but not 600 times in a minute
+        #expect(fetches < 40)  // but not 600 times in a minute
     }
 
     /// An app that answers may list a new window seconds after it opened.
@@ -139,10 +139,38 @@ import Testing
 
     @Test func anAppThatHungIsAskedNormallyAgain() {
         var cache = SubroleCache()
-        for _ in 0..<8 { _ = cache.subrole(of: 1, pid: 9, now: start) { nil } }
-        #expect(cache.subrole(of: 1, pid: 9, now: start.addingTimeInterval(5)) { [1: "AXDialog"] } == "AXDialog")
-        // The next window is not held back by the time the app hung.
-        #expect(cache.subrole(of: 2, pid: 9, now: start.addingTimeInterval(5.1)) { [2: "AXDialog"] } == "AXDialog")
+        func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
+        for tick in 0..<200 { _ = cache.subrole(of: 1, pid: 9, now: at(Double(tick) / 10)) { nil } }
+        #expect(cache.subrole(of: 1, pid: 9, now: at(21.9)) { [1: "AXDialog"] } == "AXDialog")
+        // When it hangs again, that starts with short waits again.
+        #expect(cache.subrole(of: 2, pid: 9, now: at(22)) { nil } == nil)
+        #expect(cache.subrole(of: 2, pid: 9, now: at(22.3)) { [2: "AXDialog"] } == "AXDialog")
+    }
+
+    /// The waits are for the app that hung; an app that opens a window is working again.
+    @Test func aNewWindowIsAskedForAtOnceAfterAHang() {
+        var cache = SubroleCache()
+        func at(_ tick: Int) -> Date { start.addingTimeInterval(Double(tick) / 10) }
+        var lastAsked = 0
+        for tick in 0..<170 { _ = cache.subrole(of: 1, pid: 9, now: at(tick)) { lastAsked = tick; return nil } }
+        for tick in 170..<200 where lastAsked < 170 {
+            _ = cache.subrole(of: 1, pid: 9, now: at(tick)) { lastAsked = tick; return nil }
+        }
+        // Right after a question without an answer, so the next one is two seconds away.
+        #expect(cache.subrole(of: 1, pid: 9, now: at(lastAsked + 1)) { [1: "AXDialog"] } == nil)
+        #expect(cache.subrole(of: 2, pid: 9, now: at(lastAsked + 1)) { [2: "AXDialog"] } == "AXDialog")
+    }
+
+    /// Several windows of an app that hangs from the start.
+    @Test func manyWindowsDoNotMeanMoreQuestions() {
+        var cache = SubroleCache()
+        var fetches = 0
+        for tick in 0..<600 {
+            for window in UInt32(1)...6 {
+                _ = cache.subrole(of: window, pid: 9, now: start.addingTimeInterval(Double(tick) / 10)) { fetches += 1; return nil }
+            }
+        }
+        #expect(fetches < 40)
     }
 
     @Test func lateAnswerIsPickedUp() {

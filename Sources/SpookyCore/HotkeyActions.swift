@@ -40,14 +40,17 @@ public enum HotkeyAction: Int, CaseIterable, Sendable {
         }
     }
 
-    /// Whether a rule created by this action starts enabled (upstream passes
-    /// `true` for the increase/decrease actions and `false` for the toggles).
-    var enablesCreatedRule: Bool {
+    /// Moves a value one step (increase, reduce) instead of switching something on or off.
+    var isStep: Bool {
         switch self {
         case .toggleTransparency, .toggleSeparateBackground, .toggleAlwaysOnTop: return false
         default: return true
         }
     }
+
+    /// Whether a rule created by this action starts enabled (upstream passes
+    /// `true` for the increase/decrease actions and `false` for the toggles).
+    var enablesCreatedRule: Bool { isStep }
 }
 
 /// Keys used by the default hotkeys, with their macOS virtual key codes.
@@ -120,6 +123,11 @@ public enum HotkeyLogic {
         appDisplayName: String? = nil
     ) -> RuleReference {
         let reference = referenceForHotkey(action, settings: &settings, window: window, appDisplayName: appDisplayName)
+        apply(action, to: &settings, at: reference)
+        return reference
+    }
+
+    private static func apply(_ action: HotkeyAction, to settings: inout Settings, at reference: RuleReference) {
         var rule = settings[reference]
         let full = settings.allowFullTransparency
         switch action {
@@ -145,7 +153,6 @@ public enum HotkeyLogic {
             rule.separateBackgroundValue = true
         }
         settings[reference] = rule
-        return reference
     }
 
     /// Copies what a hotkey just changed (the rule at `reference` in `live`, after `apply`)
@@ -156,7 +163,8 @@ public enum HotkeyLogic {
     /// the copy has edits that are not applied yet.
     ///
     /// A rule that was removed from the copy comes back as it is now. The values of a window
-    /// rule must not end up in the app's rule, or they would apply to all its windows.
+    /// rule must not end up in the app's rule, or they would apply to all its windows. When
+    /// the copy has a different window rule for this window, that one takes the step itself.
     public static func mirror(
         _ action: HotkeyAction,
         from live: Settings,
@@ -166,20 +174,25 @@ public enum HotkeyLogic {
         appDisplayName: String? = nil
     ) {
         let rule = live[liveReference]
-        let found = RuleMatcher.reference(in: settings, for: window, includeGlobal: false)
-        if case .window(let app, let index) = liveReference {
-            var hasWindowRule = false
-            if case .window = found { hasWindowRule = true }
-            if !hasWindowRule {
-                let matcher = live.apps[app].windows[index]
-                let copyIndex = settings.addApp(appID: window.appID, displayName: appDisplayName)
-                if let added = settings.addWindow(appIndex: copyIndex, kind: matcher.kind, pattern: matcher.pattern) {
-                    settings.apps[copyIndex].windows[added].settings = rule
-                }
-                return
+        let reference: RuleReference
+        switch (liveReference, RuleMatcher.reference(in: settings, for: window, includeGlobal: false)) {
+        case (.window(let app, let index), .window(let copyApp, let copyIndex)?):
+            reference = .window(app: copyApp, window: copyIndex)
+            let isSameRule = live.apps[app].windows[index].hasSameMatcher(as: settings.apps[copyApp].windows[copyIndex])
+            if !isSameRule, action.isStep { return apply(action, to: &settings, at: reference) }
+        case (.window(let app, let index), _):
+            let matcher = live.apps[app].windows[index]
+            let copyApp = settings.addApp(appID: window.appID, displayName: appDisplayName)
+            if let added = settings.addWindow(appIndex: copyApp, kind: matcher.kind, pattern: matcher.pattern) {
+                settings.apps[copyApp].windows[added].settings = rule
             }
-        }
-        guard let reference = found else {
+            return
+        case (_, .window(let copyApp, let copyIndex)?):
+            reference = .window(app: copyApp, window: copyIndex)
+            if action.isStep { return apply(action, to: &settings, at: reference) }
+        case (_, let found?):
+            reference = found
+        case (_, nil):
             let index = settings.addApp(appID: window.appID, displayName: appDisplayName)
             settings.apps[index].settings = rule
             return

@@ -11,6 +11,9 @@ import Testing
 @MainActor @Suite struct AppControllerTests {
     private let store = MemoryStore()
 
+    /// AppKit only enables menu items once the application object exists.
+    init() { _ = NSApplication.shared }
+
     private func saved() -> Settings { SettingsStore(store: store).load().0 }
 
     private func button(_ key: L10nKey, in window: NSWindow) -> NSButton {

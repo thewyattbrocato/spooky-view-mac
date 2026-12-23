@@ -93,7 +93,8 @@ public struct RetryBackoff: Equatable, Sendable {
 /// Reading subroles is a blocking call into the other app, made from the 10 Hz
 /// loop. An app that hangs, or a window that Accessibility does not list, must
 /// therefore not be asked again on every tick. An app that does answer may list a new
-/// window a moment later, so that is asked again soon.
+/// window a moment later, so that is asked again soon. A window seen for the first time is
+/// always asked for: an app that opens windows is not hanging (any more).
 public struct SubroleCache: Sendable {
     private var known: [UInt32: String] = [:]
     private var misses: [UInt32: RetryBackoff] = [:]
@@ -108,16 +109,18 @@ public struct SubroleCache: Sendable {
     public mutating func subrole(of window: UInt32, pid: Int32, now: Date,
                                  fetch: () -> [UInt32: String]?) -> String? {
         if let hit = known[window] { return hit }
+        if let miss = misses[window] {
+            guard miss.isDue(at: now), silentApps[pid]?.isDue(at: now) ?? true else { return nil }
+        }
         var backoff = misses[window] ?? RetryBackoff(first: 0.2, limit: 0.5)
-        guard backoff.isDue(at: now), silentApps[pid]?.isDue(at: now) ?? true else { return nil }
         if lastFetch[pid] != now {
             lastFetch[pid] = now
-            guard let answer = fetch() else {
-                silentApps[pid, default: RetryBackoff(first: 0.2, limit: 5)].failed(at: now)
-                return nil
+            if let answer = fetch() {
+                silentApps[pid] = nil
+                known.merge(answer) { _, new in new }
+            } else {
+                silentApps[pid, default: RetryBackoff(first: 0.2, limit: 2)].failed(at: now)
             }
-            silentApps[pid] = nil
-            known.merge(answer) { _, new in new }
         }
         if let found = known[window] {
             misses[window] = nil

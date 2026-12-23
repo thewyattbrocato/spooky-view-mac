@@ -74,8 +74,8 @@ final class TransparencyEngine {
     private var contentWanted = false
     private var contentRequestInFlight = false
     private var lastContentRequest = Date.distantPast
-    /// The last answer did not have all overlays and their windows yet, so something is being
-    /// captured that must be left out.
+    /// The last answer did not have every overlay, window and display yet, so a capture that
+    /// runs may show something it must leave out, or the wrong display.
     private var contentIncomplete = false
     private var contentRetry = RetryBackoff(first: 0.5, limit: 30)
     private var observers: [NSObjectProtocol] = []
@@ -290,12 +290,14 @@ final class TransparencyEngine {
             let now = self.system.now()
             if let content {
                 let own = Set(self.sessions.values.map(\.windowNumber))
-                for session in self.sessions.values { session.configureCapture(content: content, ownWindowIDs: own) }
                 self.contentIncomplete = !own.union(self.sessions.keys).allSatisfy(content.hasWindow)
+                for session in self.sessions.values
+                    where !session.configureCapture(content: content, ownWindowIDs: own) { self.contentIncomplete = true }
                 if self.contentIncomplete { self.contentRetry.failed(at: now) } else { self.contentRetry.reset() }
             } else {
                 // For example while the screen is locked; the tracking loop asks again later.
                 for session in self.sessions.values { session.captureFailed(at: now) }
+                self.contentIncomplete = true
                 self.contentRetry.failed(at: now)
             }
         }
