@@ -113,6 +113,12 @@ private func _AXUIElementGetWindow(_ element: AXUIElement, _ windowID: UnsafeMut
 enum AXHelper {
     static var isTrusted: Bool { AXIsProcessTrusted() }
 
+    /// A timeout set on one element does not carry over to the elements read from it, and
+    /// the default is several seconds. The system-wide element sets it for all of them.
+    static func limitWaiting() {
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.5)
+    }
+
     static func appElement(_ pid: pid_t) -> AXUIElement {
         let element = AXUIElementCreateApplication(pid)
         // Never let an unresponsive app stall the tracking loop.

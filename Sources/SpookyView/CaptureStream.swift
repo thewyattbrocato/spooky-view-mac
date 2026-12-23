@@ -7,6 +7,7 @@ import AppKit
 import CoreMedia
 import CoreVideo
 import IOSurface
+import os
 import ScreenCaptureKit
 
 /// A ScreenCaptureKit stream that hands each new frame (an IOSurface) to the
@@ -17,7 +18,9 @@ final class CaptureStream: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
     private let queue = DispatchQueue(label: "SpookyView.capture", qos: .userInteractive)
     private let onFrame: @MainActor (IOSurface) -> Void
     private let onStop: @MainActor (Error?) -> Void
-    private var stopped = false
+    /// Set on the main thread, read on the capture queue and in completion handlers.
+    private let stopped = OSAllocatedUnfairLock(initialState: false)
+    private var isStopped: Bool { stopped.withLock { $0 } }
 
     init(onFrame: @escaping @MainActor (IOSurface) -> Void, onStop: @escaping @MainActor (Error?) -> Void) {
         self.onFrame = onFrame
@@ -47,7 +50,13 @@ final class CaptureStream: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         }
         self.stream = stream
         stream.startCapture { [weak self] error in
-            if let error { self?.report(error) }
+            guard let self, !self.isStopped else {
+                // Closed while starting: stopCapture() came too early to have an effect,
+                // and the stream would keep recording with nobody watching.
+                stream.stopCapture { _ in }
+                return
+            }
+            if let error { self.report(error) }
         }
     }
 
@@ -60,29 +69,34 @@ final class CaptureStream: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
     }
 
     func stop() {
-        stopped = true
+        stopped.withLock { $0 = true }
         stream?.stopCapture { _ in }
         stream = nil
     }
 
     private func report(_ error: Error) {
-        guard !stopped else { return }
-        let onStop = self.onStop
-        DispatchQueue.main.async { MainActor.assumeIsolated { onStop(error) } }
+        DispatchQueue.main.async { [weak self] in
+            // One report per stream: both startCapture and the delegate can fail.
+            guard let self, !self.isStopped else { return }
+            self.stopped.withLock { $0 = true }
+            MainActor.assumeIsolated { self.onStop(error) }
+        }
     }
 
     // MARK: SCStreamOutput
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, !stopped,
+        guard type == .screen, !isStopped,
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let rawStatus = attachments.first?[.status] as? Int,
               let status = SCFrameStatus(rawValue: rawStatus), status == .complete,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
               let surface = CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue() else { return }
-        let onFrame = self.onFrame
         let frame = unsafeBitCast(surface, to: IOSurface.self)
-        DispatchQueue.main.async { MainActor.assumeIsolated { onFrame(frame) } }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isStopped else { return }
+            MainActor.assumeIsolated { self.onFrame(frame) }
+        }
     }
 
     // MARK: SCStreamDelegate

@@ -17,7 +17,7 @@ import AppKit
 import SpookyCore
 
 @MainActor
-final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     private let store = SettingsStore(store: UserDefaults.standard)
     /// Live settings, including hotkey changes that are not auto-saved.
     private var settings = Settings()
@@ -49,6 +49,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let selfTestOutput = SelfTest.outputDirectory
         if selfTestOutput == nil, handOffToRunningInstance() { return }
         L10n.language = .preferred()
+        AXHelper.limitWaiting()
 
         let (loaded, result) = store.load()
         settings = loaded
@@ -62,6 +63,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         engine = TransparencyEngine { [weak self] in self?.settings ?? Settings() }
+        engine.onStoppedByUser = { [weak self] in self?.pauseAfterUserStoppedRecording() }
         hotkeys = HotkeyManager { [weak self] action in self?.handleHotkey(action) }
         updates = UpdateController(store: UserDefaults.standard,
                                    isDisabled: { [weak self] in self?.settings.disableUpdateCheck ?? true },
@@ -85,7 +87,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // After a one-click update the new build may have lost its permissions (the app is only
         // ad-hoc signed), so show the welcome window with the Repair button when one is missing.
         let updatedFrom = PostUpdateLogic.updatedFrom(arguments: CommandLine.arguments)
-        if updatedFrom != nil { SelfUpdater.finishUpdate() }
+        // Also without the argument: the new version may have been opened by hand.
+        SelfUpdater.finishUpdate()
         let permissionGuidance = PostUpdateLogic.shouldShowPermissionGuidance(
             updatedFrom: updatedFrom, allPermissionsGranted: Permissions.allGranted)
         if !settings.skipWelcome || permissionGuidance { openWelcome() }
@@ -180,9 +183,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let show = version != nil
         updateItem.isHidden = !show
         updateSeparator.isHidden = !show
-        updateItem.isEnabled = !updates.isUpdating
         updateItem.title = updates.isUpdating ? L10n.string(.menuUpdating)
             : L10n.format(.menuUpdateTo, version ?? "")
+    }
+
+    /// The menu enables its items itself, so a plain `isEnabled` would be overwritten.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        menuItem === updateItem ? !updates.isUpdating : true
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -271,6 +278,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if p.enableHotkeys { hotkeys.register() } else { hotkeys.unregister() }
         }
         setupController?.setAllowFullTransparency(p.allowFullTransparency)
+        welcomeController?.setSkipWelcome(p.skipWelcome)
         saveFlags()
     }
 
@@ -285,6 +293,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.welcomeController = nil
                 if skip != self.settings.skipWelcome {
                     self.settings.skipWelcome = skip
+                    self.settingsController?.setSkipWelcome(skip)
                     self.saveFlags()
                 }
             })
@@ -296,9 +305,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func installUpdate() { updates.installAvailable() }
     @objc func checkForUpdates() { updates.checkNow() }
 
-    @objc func togglePause() {
-        isPaused.toggle()
-        engine.setPaused(isPaused, restoreWindows: settings.restoreOnPause)
+    @objc func togglePause() { setPaused(!isPaused, restoreWindows: settings.restoreOnPause) }
+
+    /// "Stop" in the macOS recording menu means stop: do not start recording again until
+    /// the person ends the pause. Overlays without a live picture are of no use, so all
+    /// windows go back to normal.
+    private func pauseAfterUserStoppedRecording() {
+        if !isPaused { setPaused(true, restoreWindows: true) } else { engine.restoreAll() }
+    }
+
+    private func setPaused(_ paused: Bool, restoreWindows: Bool) {
+        isPaused = paused
+        engine.setPaused(paused, restoreWindows: restoreWindows)
         pauseItem.state = isPaused ? .on : .off
         statusItem.button?.appearsDisabled = isPaused
         statusItem.button?.toolTip = isPaused ? L10n.format(.tooltipPaused, AppInfo.name) : AppInfo.name
@@ -311,9 +329,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSSound.beep()
             return
         }
-        HotkeyLogic.apply(action, to: &settings, window: focused.identity, appDisplayName: focused.appName)
+        let reference = HotkeyLogic.apply(action, to: &settings, window: focused.identity, appDisplayName: focused.appName)
         if !settings.disableHotkeyAutosave { saveAll() }
-        setupController?.mirrorHotkey(action, window: focused.identity, appName: focused.appName)
+        setupController?.mirrorHotkey(action, rule: settings[reference], window: focused.identity, appName: focused.appName)
         // While paused the change is stored but not applied (the engine is frozen).
         engine.refresh()
     }

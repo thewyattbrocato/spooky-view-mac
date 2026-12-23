@@ -29,6 +29,8 @@ public struct CompiledRules: Sendable {
     /// Lowercased app ID to the first app rule with that ID (like `Settings.appIndex(for:)`).
     private let appIndexByID: [String: Int]
     private let apps: [App]
+    /// False when no rule can change any window, so the windows need not be looked at.
+    public let canChangeWindows: Bool
 
     public init(_ settings: Settings) {
         global = settings.global
@@ -55,6 +57,13 @@ public struct CompiledRules: Sendable {
         }
         appIndexByID = byID
         apps = compiled
+        func changes(_ rule: ModificationSettings, pinnable: Bool) -> Bool {
+            (pinnable && rule.alwaysOnTop)
+                || [true, false].contains { OpacityMath.effectiveAlpha(rule, isFocused: $0) < 255 }
+        }
+        canChangeWindows = changes(settings.global, pinnable: false) || settings.apps.contains { app in
+            changes(app.settings, pinnable: true) || app.windows.contains { changes($0.settings, pinnable: true) }
+        }
     }
 
     /// Same answer as `RuleMatcher.needsSubrole`.

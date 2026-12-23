@@ -72,6 +72,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                                   target: self, action: #selector(cancel), isCancel: true))
     }
 
+    /// The same setting was changed in the Welcome window; OK must not undo that.
+    func setSkipWelcome(_ skip: Bool) { boxes[2].state = skip ? .on : .off }
+
     /// Same structure as the upstream help text, with the Mac keys.
     static func hotkeyHelp() -> String {
         func line(_ key: L10nKey, _ action: HotkeyAction) -> String {

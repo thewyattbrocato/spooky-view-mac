@@ -141,7 +141,9 @@ import Testing
     }
 
     @Test func worksWithRealUserDefaults() throws {
-        let suite = "SpookyViewTests.\(UUID().uuidString)"
+        // A path as the name keeps the file out of ~/Library/Preferences, where macOS leaves
+        // an empty one behind some seconds after the domain was removed.
+        let suite = FileManager.default.temporaryDirectory.appendingPathComponent("SpookyViewTests-\(UUID().uuidString)").path
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         var s = Settings()
@@ -176,5 +178,59 @@ import Testing
         #expect(Language.preferred(from: []) == .english)
         #expect(L10n.format(.menuQuit, "X", .dutch) == "Stop X")
         #expect(L10n.string(.allOtherApps, .dutch) == "[Alle andere apps]")
+    }
+}
+
+@Suite struct HotkeyMirrorTests {
+    private let window = WindowIdentity(appID: "com.example.editor")
+
+    private func copy(_ rule: ModificationSettings) -> Settings {
+        var settings = Settings()
+        settings.addApp(appID: window.appID)
+        settings.apps[0].settings = rule
+        return settings
+    }
+
+    /// Setup has the box ticked but not applied; the hotkey then turns the live rule on.
+    @Test func togglesTakeTheResultInsteadOfFlippingAgain() {
+        for action in [HotkeyAction.toggleTransparency, .toggleAlwaysOnTop, .toggleSeparateBackground] {
+            for copyIsOn in [true, false] {
+                var live = copy(ModificationSettings(enabled: false, foreground: 100))
+                var working = live
+                if copyIsOn { HotkeyLogic.apply(action, to: &working, window: window) }
+                let reference = HotkeyLogic.apply(action, to: &live, window: window)
+                HotkeyLogic.mirror(action, rule: live[reference], to: &working, window: window)
+                #expect(working.apps[0].settings.enabled == live.apps[0].settings.enabled)
+                #expect(working.apps[0].settings.alwaysOnTop == live.apps[0].settings.alwaysOnTop)
+                #expect(working.apps[0].settings.separateBackgroundValue == live.apps[0].settings.separateBackgroundValue)
+            }
+        }
+    }
+
+    @Test func otherUnappliedEditsAreKept() {
+        var live = copy(ModificationSettings(enabled: true, foreground: 200))
+        var working = copy(ModificationSettings(enabled: true, foreground: 40))
+        let reference = HotkeyLogic.apply(.toggleAlwaysOnTop, to: &live, window: window)
+        HotkeyLogic.mirror(.toggleAlwaysOnTop, rule: live[reference], to: &working, window: window)
+        #expect(working.apps[0].settings.alwaysOnTop)
+        #expect(working.apps[0].settings.foreground == 40)
+    }
+
+    @Test func equalCopiesStayEqualForEveryAction() {
+        for action in HotkeyAction.allCases {
+            var live = copy(ModificationSettings(enabled: true, foreground: 128))
+            var working = live
+            let reference = HotkeyLogic.apply(action, to: &live, window: window)
+            HotkeyLogic.mirror(action, rule: live[reference], to: &working, window: window)
+            #expect(working == live, "\(action)")
+        }
+    }
+
+    @Test func aNewAppIsAddedWithTheLiveRule() {
+        var live = Settings()
+        var working = Settings()
+        let reference = HotkeyLogic.apply(.toggleTransparency, to: &live, window: window, appDisplayName: "Editor")
+        HotkeyLogic.mirror(.toggleTransparency, rule: live[reference], to: &working, window: window, appDisplayName: "Editor")
+        #expect(working == live)
     }
 }

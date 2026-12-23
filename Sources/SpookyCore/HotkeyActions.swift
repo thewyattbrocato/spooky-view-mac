@@ -147,4 +147,39 @@ public enum HotkeyLogic {
         settings[reference] = rule
         return reference
     }
+
+    /// Copies what a hotkey just changed (`rule`, the live rule after `apply`) into
+    /// another copy of the settings, such as the one open in the Setup window.
+    ///
+    /// Like upstream's ApplyHotkeySettings this copies the resulting values. Applying
+    /// the action a second time would give the opposite result for the toggles when
+    /// the copy has edits that are not applied yet.
+    public static func mirror(
+        _ action: HotkeyAction,
+        rule: ModificationSettings,
+        to settings: inout Settings,
+        window: WindowIdentity,
+        appDisplayName: String? = nil
+    ) {
+        guard let reference = RuleMatcher.reference(in: settings, for: window, includeGlobal: false) else {
+            let index = settings.addApp(appID: window.appID, displayName: appDisplayName)
+            settings.apps[index].settings = rule
+            return
+        }
+        switch action {
+        case .toggleAlwaysOnTop:
+            settings[reference].alwaysOnTop = rule.alwaysOnTop
+        case .toggleTransparency:
+            settings[reference].enabled = rule.enabled
+        case .toggleSeparateBackground:
+            settings[reference].separateBackgroundValue = rule.separateBackgroundValue
+        case .increaseForegroundTransparency, .reduceForegroundTransparency:
+            settings[reference].enabled = rule.enabled
+            settings[reference].foreground = rule.foreground
+        case .increaseBackgroundTransparency, .reduceBackgroundTransparency:
+            settings[reference].enabled = rule.enabled
+            settings[reference].separateBackgroundValue = rule.separateBackgroundValue
+            settings[reference].background = rule.background
+        }
+    }
 }

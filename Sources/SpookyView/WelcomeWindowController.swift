@@ -106,6 +106,9 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         self.timer = timer
     }
 
+    /// The same setting was changed in the Settings window; closing this window must not undo that.
+    func setSkipWelcome(_ skip: Bool) { skipBox.state = skip ? .on : .off }
+
     private func refreshPermissions() {
         let granted = [Permissions.screenRecordingGranted, Permissions.accessibilityGranted]
         for (i, ok) in granted.enumerated() {

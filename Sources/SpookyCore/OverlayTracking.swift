@@ -1,0 +1,126 @@
+// This file is part of Spooky View for Mac. Copyright (c) 2026 Spooky View for
+// Mac contributors. New for macOS (no upstream equivalent). This program is free
+// software under the GNU GPL v3.0 or later, WITHOUT ANY WARRANTY; see the LICENSE file.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import Foundation
+
+// Decisions of the tracking loop and the capture code, kept free of AppKit and
+// ScreenCaptureKit so they can be tested without a screen.
+
+// MARK: - What to do with one window
+
+public enum OverlayAction: Equatable, Sendable {
+    /// Change nothing (no overlay, or nothing is known about the window yet).
+    case leave
+    case remove
+    case show(WindowEffect, pinned: Bool)
+}
+
+public enum OverlayPlanner {
+    /// - Parameters:
+    ///   - current: the effect of the overlay the window has now, if any.
+    ///   - wanted: the effect its rule asks for; nil when the owning app is unknown.
+    public static func action(isPaused: Bool, isFocused: Bool, current: WindowEffect?,
+                              wanted: @autoclosure () -> WindowEffect?) -> OverlayAction {
+        if isPaused {
+            // Frozen: no new overlays and no new opacity. Only the floating copy still
+            // gives way to its real window when that becomes active, because the copy
+            // takes the clicks and would make the window unusable.
+            guard let current else { return .leave }
+            return .show(current, pinned: current.alwaysOnTop && !isFocused)
+        }
+        guard let effect = wanted() else { return .leave }
+        if effect.isNeutral { return current == nil ? .leave : .remove }
+        return .show(effect, pinned: effect.alwaysOnTop && !isFocused)
+    }
+}
+
+// MARK: - Capture that stops
+
+public enum CaptureStopReason: Equatable, Sendable {
+    /// The person stopped the recording from the macOS menu bar, or refused it.
+    /// Starting it again by itself would override them.
+    case user
+    /// Anything else, such as the display going to sleep: worth trying again.
+    case failure
+
+    /// `SCStreamErrorDomain`, and its codes for "user declined" and "user stopped".
+    static let streamErrorDomain = "com.apple.ScreenCaptureKit.SCStreamErrorDomain"
+    static let userCodes: Set<Int> = [-3801, -3817]
+
+    public init(_ error: Error?) {
+        guard let error = error as NSError?, error.domain == Self.streamErrorDomain,
+              Self.userCodes.contains(error.code) else { self = .failure; return }
+        self = .user
+    }
+}
+
+/// When to try again after a failure: soon at first, then less and less often.
+public struct RetryBackoff: Equatable, Sendable {
+    public let first: TimeInterval
+    public let limit: TimeInterval
+    public private(set) var failures = 0
+    private var retryAt = Date.distantPast
+
+    public init(first: TimeInterval, limit: TimeInterval) {
+        self.first = first
+        self.limit = limit
+    }
+
+    public func isDue(at now: Date) -> Bool { now >= retryAt }
+
+    public mutating func failed(at now: Date) {
+        // Capped exponent: the delay is at its limit long before 2^16.
+        retryAt = now.addingTimeInterval(min(limit, first * pow(2, Double(min(failures, 16)))))
+        failures += 1
+    }
+
+    public mutating func reset() {
+        failures = 0
+        retryAt = .distantPast
+    }
+}
+
+// MARK: - Window types
+
+/// Remembers the Accessibility subrole of each window.
+///
+/// Reading subroles is a blocking call into the other app, made from the 10 Hz
+/// loop. An app that hangs, or a window that Accessibility does not list, must
+/// therefore not be asked again on every tick.
+public struct SubroleCache: Sendable {
+    private var known: [UInt32: String] = [:]
+    private var misses: [UInt32: RetryBackoff] = [:]
+    private var lastFetch: [Int32: Date] = [:]
+
+    public init() {}
+
+    /// - Parameters:
+    ///   - now: the time of this tick; an app is asked at most once per tick.
+    ///   - fetch: reads the subroles of all windows of the app.
+    public mutating func subrole(of window: UInt32, pid: Int32, now: Date,
+                                 fetch: () -> [UInt32: String]) -> String? {
+        if let hit = known[window] { return hit }
+        var backoff = misses[window] ?? RetryBackoff(first: 0.2, limit: 5)
+        guard backoff.isDue(at: now) else { return nil }
+        if lastFetch[pid] != now {
+            lastFetch[pid] = now
+            known.merge(fetch()) { _, new in new }
+        }
+        if let found = known[window] {
+            misses[window] = nil
+            return found
+        }
+        backoff.failed(at: now)
+        misses[window] = backoff
+        return nil
+    }
+
+    /// Forgets windows and apps that are gone.
+    public mutating func prune(windows: Set<UInt32>, pids: Set<Int32>) {
+        known = known.filter { windows.contains($0.key) }
+        misses = misses.filter { windows.contains($0.key) }
+        lastFetch = lastFetch.filter { pids.contains($0.key) }
+    }
+}
