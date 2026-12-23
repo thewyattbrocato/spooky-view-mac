@@ -174,7 +174,7 @@ Hotkeys are off by default: turn them on in Settings › **Enable hotkeys**. All
 ## FAQ
 
 **Why does macOS show the screen recording indicator?**
-To see what is behind a window, the app captures the screen with Apple's ScreenCaptureKit. macOS shows its recording indicator in the menu bar while any window is transparent, and may ask now and then whether the app may keep recording. The capture is only used to draw the overlay, and the source code is here for you to check.
+To see what is behind a window, the app captures the screen with Apple's ScreenCaptureKit. macOS shows its recording indicator in the menu bar while any window is transparent, and may ask now and then whether the app may keep recording. The capture is only used to draw the overlay, and the source code is here for you to check. If you stop the recording from that indicator, the app pauses and returns every window to normal; choose **Pause** in the menu again to continue.
 
 **macOS says it cannot check the app for malware. What do I do?**
 The app is free and not notarized by Apple (notarization needs a paid Apple Developer membership), so macOS cannot check it. Either open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**, or, after copying the app to Applications, run `xattr -dr com.apple.quarantine /Applications/SpookyView.app` in Terminal and open the app again.
@@ -225,7 +225,7 @@ order (up to 0.1 s).
 | Rules per exe, per window class, and "[All other apps]" | Rules per app (bundle identifier), per window, and "[All other apps]". A window rule matches the window **type** (Accessibility subrole, such as `AXStandardWindow` or `AXDialog`) or a **title** substring. Title rules are checked first, then type rules, then the app rule, then the global rule |
 | Opacity for the active window, optional separate value for inactive windows, 10–100 % (0 % with "Allow full transparency") | Same |
 | Always on top (per app or window, never global) | Same rule; shown as a floating live copy (see above) |
-| Pause; "Restore windows on pause" | Same. Without "restore", existing overlays keep following their windows but are frozen |
+| Pause; "Restore windows on pause" | Same. Without "restore", existing overlays keep following their windows but are frozen; a floating copy still makes way when you switch to its window |
 | Start at login (Run key) | SMAppService (System Settings › General › Login Items) |
 | Update check against the author's server | Checks this project's public GitHub releases and can install the update in one click (see Updates) |
 | Registry | UserDefaults (`~/Library/Preferences/<bundle id>.plist`, one JSON document) |
@@ -296,7 +296,7 @@ Needs only the Command Line Tools (Swift 6) on macOS 14 or later; Xcode is not n
 ```sh
 scripts/build.sh          # tests, universal app, icons, ad-hoc signature, DMG
 scripts/test.sh           # unit tests only
-ARCHS=arm64 SKIP_TESTS=1 scripts/build.sh   # quicker local build
+ARCHS=arm64 SKIP_TESTS=1 scripts/build.sh   # quicker local build; fails if a named architecture does
 ```
 
 Output: `build/SpookyView.app` and `build/SpookyView-<version>.dmg`. The app name and
@@ -310,13 +310,15 @@ this without needing Screen Recording, never saves settings, and quits.
 
 ## What has been verified, and what has not
 
-Verified on the build Mac (macOS 26.7.3, Apple silicon, without Screen Recording permission):
+Verified on a build Mac (Apple silicon, macOS 26.7.3 and 27.2):
 
 - The unit and property tests pass. They cover rule matching (including the
   compiled fast path against a reference matcher), opacity and slider math, the hotkey
   steps, settings persistence (including old or corrupt data), the update logic (version
   comparison, release parsing, the request, the daily schedule, checksums and the install
-  swap against fake disk and file system) and that every English and Dutch string exists.
+  swap against fake disk and file system), when the overlay is shown, pinned and captured
+  again after a failure, the app's own windows and overlay panels (built, but not shown),
+  and that every English and Dutch string exists.
 - `scripts/build.sh` produces a universal (arm64 + x86_64) app and a DMG. `codesign --verify --strict` passes.
 - The app launches and adds one menu bar item. On macOS 26 the item is hosted by
   Control Center: its window appears when the app starts and disappears when it quits.
@@ -324,12 +326,21 @@ Verified on the build Mac (macOS 26.7.3, Apple silicon, without Screen Recording
 - The `--self-test` run shows the menu, the Setup, Settings, Welcome, Add app and Add
   window windows, and the About credits, in English and Dutch.
 
-Not verified, because Screen Recording cannot be granted from the build session:
+Measured on a real screen with the code of version 1.1.0 (macOS 27.2, one display), and
+not repeated yet for the changes to the overlay code since then:
 
-- The overlay itself: how it looks, input pass-through, lining up during drags and
-  focus changes, always on top, CPU use, and behaviour with Spaces, full-screen apps
-  and Mission Control.
-- The hotkeys acting on real windows, the launch-at-login toggle, and the real update
+- A window at 50 % shows the right blend of itself and what is behind it, the overlay
+  follows the window when it moves, disappears during a drag and is back in line after it,
+  and a click reaches the window below it. Overlays of other apps keep following while one
+  app hangs. ⌃⌥T turns the effect on and off.
+- The colours in the floating "always on top" copy were slightly off on a display with a
+  wide colour range: pure red showed as (234, 51, 35). This is a known fault.
+
+Not verified:
+
+- Behaviour with Spaces, full-screen apps, Mission Control and more than one display, and
+  CPU use with several transparent windows.
+- The other hotkeys acting on real windows, the launch-at-login toggle, and the real update
   (download, mount, swap and relaunch; see [docs/update-test-plan.md](docs/update-test-plan.md)).
 
 Run the manual checklist above to check these.
@@ -340,6 +351,7 @@ Run the manual checklist above to check these.
 Sources/SpookyCore/    rules (with compiled lookup), opacity math, hotkey actions, settings store, update check and install logic, en/nl text (tested)
 Sources/SpookyView/    AppKit app: menu bar, windows, overlay engine, capture, hotkeys, self-update
 Tests/SpookyCoreTests/ unit and property tests (swift-testing)
+Tests/SpookyViewTests/ tests of the app's windows and overlay panels
 Benchmarks/            SpookyBench, a rule-matching benchmark executable
 Assets/                original Spooky View icon (.ico) and logo (.svg)
 scripts/               build.sh, test.sh, make-icons.swift, update-cask.sh

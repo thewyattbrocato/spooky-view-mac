@@ -31,8 +31,8 @@ and AppKit for macOS:
   title matches.
 - The notification-area icon became a menu bar item; settings are stored in
   UserDefaults instead of the registry; launch at login uses SMAppService; the
-  hotkeys were remapped for Mac keyboards; the update check has no server until
-  one is configured.
+  hotkeys were remapped for Mac keyboards; the update check asks
+  this project's GitHub releases instead of the author's server.
 - English and Dutch text follows the original resource file, adapted to macOS.
 Files that translate upstream code say so in their header.
 
