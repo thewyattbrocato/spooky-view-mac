@@ -341,6 +341,7 @@ final class OverlaySession {
             backgroundStream = stream
             stream.start(filter: filter, configuration: backgroundConfiguration())
         }
+        windowStream?.update(configuration: windowConfiguration())
         if pinned { startWindowStream(content: content) }
         return true
     }

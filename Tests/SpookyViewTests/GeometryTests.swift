@@ -98,6 +98,16 @@ import Testing
         #expect(!session.windowLayer.isHidden)
     }
 
+    @Test func theFloatingCopyTakesOverTheScaleOfAnotherDisplay() {
+        mac.front = 99
+        show(CGRect(x: 100, y: 300, width: 400, height: 300), alwaysOnTop: true)
+        #expect(mac.captures[1].configuration.width == 800 && mac.captures[1].configuration.height == 600)
+        mac.place(CGRect(x: -1000, y: 300, width: 400, height: 300))
+        mac.run(1)
+        #expect(mac.captures.count == 2)
+        #expect(mac.captures[1].configuration.width == 400 && mac.captures[1].configuration.height == 300)
+    }
+
     @Test func noDisplayShowsAWindowOutsideAllOfThem() {
         #expect(ScreenGeometry.bestDisplay(for: CGRect(x: 5000, y: 0, width: 100, height: 100), among: mac.arrangement) == nil)
         #expect(ScreenGeometry.bestDisplay(for: CGRect(x: 0, y: 0, width: 100, height: 100), among: []) == nil)
