@@ -151,6 +151,7 @@ final class UpdateController {
     }
 
     private func startUpdate(_ update: AvailableUpdate) {
+        guard !isUpdating else { return }  // two alerts can be open at the same time
         isUpdating = true
         Task { @MainActor in
             let updater = SelfUpdater()

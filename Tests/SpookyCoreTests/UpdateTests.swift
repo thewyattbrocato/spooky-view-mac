@@ -125,6 +125,20 @@ private final class FakeClient: HTTPClient, @unchecked Sendable {
     }
 }
 
+/// Runs `during` while the request is under way.
+private struct InterruptedClient: HTTPClient {
+    let answer: Result<HTTPResponse, Error>
+    let during: @Sendable () -> Void
+    init(answer: Result<HTTPResponse, Error>, during: @escaping @Sendable () -> Void) {
+        self.answer = answer
+        self.during = during
+    }
+    func send(_ request: URLRequest) async throws -> HTTPResponse {
+        during()
+        return try answer.get()
+    }
+}
+
 private func ok(_ data: Data, status: Int = 200) -> Result<HTTPResponse, Error> {
     .success(HTTPResponse(data: data, statusCode: status))
 }
@@ -292,6 +306,18 @@ private final class Clock: @unchecked Sendable { var now = Date(timeIntervalSinc
         let outcome = await c.runManualCheck()
         if case .available = outcome {} else { Issue.record("\(outcome)") }
         #expect(client.requests.count == 2)
+    }
+
+    /// "Check for Updates…" is used while the daily check waits for its answer.
+    @Test func scheduledCheckKeepsWhatAManualCheckSavedMeanwhile() async {
+        let memory = MemoryKeyValueStore()
+        let store = UpdateStateStore(store: memory)
+        let client = InterruptedClient(answer: ok(releaseJSON())) {
+            store.save(UpdateState(announcedVersion: "1.2.0"))
+        }
+        let c = UpdateCoordinator(checker: UpdateChecker(client: client, currentVersion: v("1.1.0")), state: store)
+        #expect(await c.runScheduledCheck(disabled: false)?.announce == false)
+        #expect(store.load().announcedVersion == "1.2.0")
     }
 
     @Test func tamperedStoredLinksAreIgnored() {
@@ -665,5 +691,21 @@ private final class FakeInspector: BundleInspector {
     @Test func missingOrIncompleteInfoPlistGivesNoSummary() throws {
         let app = FileManager.default.temporaryDirectory.appendingPathComponent("BundleReaderTests-\(UUID().uuidString).app")
         #expect(BundleReader().summary(of: app) == nil)
+    }
+}
+
+@Suite struct InstallErrorTextTests {
+    private let all: [InstallError] = [.notWritable, .mountFailed("boom"), .appNotInImage, .wrongBundle,
+                                       .copyFailed("disk full"), .swapFailed("")]
+
+    @Test func everyErrorIsExplainedInWords() {
+        for language in [Language.english, .dutch] {
+            for error in all {
+                let text = error.explanation(language)
+                #expect(text.contains(" ") && !text.contains("()"))
+                #expect(!text.contains(String(describing: error)))
+            }
+        }
+        #expect(InstallError.copyFailed("disk full").explanation(.english).contains("(disk full)"))
     }
 }

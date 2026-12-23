@@ -122,7 +122,7 @@ struct SelfUpdater {
         guard UpdateInstallLocation.canSelfReplace(bundleURL: appURL) else { throw Failure.install("not an app bundle") }
         let expected = BundleSummary(identifier: Bundle.main.bundleIdentifier ?? "", version: update.version.description)
         do { try installer.install(dmg: downloadedDMG, plan: plan, expected: expected) } catch {
-            throw Failure.install(String(describing: error))
+            throw Failure.install((error as? InstallError)?.explanation() ?? error.localizedDescription)
         }
     }
 
