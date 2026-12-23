@@ -21,10 +21,10 @@ protocol WindowCapturing: AnyObject {
 /// The part of SCStream that is used here; replaced in tests.
 protocol ScreenStream: AnyObject {
     func addStreamOutput(_ output: SCStreamOutput, type: SCStreamOutputType, sampleHandlerQueue: DispatchQueue?) throws
-    func startCapture(completionHandler: ((Error?) -> Void)?)
-    func stopCapture(completionHandler: ((Error?) -> Void)?)
-    func updateContentFilter(_ filter: SCContentFilter, completionHandler: ((Error?) -> Void)?)
-    func updateConfiguration(_ configuration: SCStreamConfiguration, completionHandler: ((Error?) -> Void)?)
+    func startCapture(completionHandler: (@Sendable (Error?) -> Void)?)
+    func stopCapture(completionHandler: (@Sendable (Error?) -> Void)?)
+    func updateContentFilter(_ filter: SCContentFilter, completionHandler: (@Sendable (Error?) -> Void)?)
+    func updateConfiguration(_ configuration: SCStreamConfiguration, completionHandler: (@Sendable (Error?) -> Void)?)
 }
 
 extension SCStream: ScreenStream {}

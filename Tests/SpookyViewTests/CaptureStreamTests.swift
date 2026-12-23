@@ -10,10 +10,10 @@ private final class FakeScreenStream: ScreenStream, @unchecked Sendable {
     var onStarted: ((Error?) -> Void)?
     private(set) var stops = 0
     func addStreamOutput(_ output: SCStreamOutput, type: SCStreamOutputType, sampleHandlerQueue: DispatchQueue?) throws {}
-    func startCapture(completionHandler: ((Error?) -> Void)?) { onStarted = completionHandler }
-    func stopCapture(completionHandler: ((Error?) -> Void)?) { stops += 1 }
-    func updateContentFilter(_ filter: SCContentFilter, completionHandler: ((Error?) -> Void)?) {}
-    func updateConfiguration(_ configuration: SCStreamConfiguration, completionHandler: ((Error?) -> Void)?) {}
+    func startCapture(completionHandler: (@Sendable (Error?) -> Void)?) { onStarted = completionHandler }
+    func stopCapture(completionHandler: (@Sendable (Error?) -> Void)?) { stops += 1 }
+    func updateContentFilter(_ filter: SCContentFilter, completionHandler: (@Sendable (Error?) -> Void)?) {}
+    func updateConfiguration(_ configuration: SCStreamConfiguration, completionHandler: (@Sendable (Error?) -> Void)?) {}
 }
 
 @MainActor @Suite struct CaptureStreamTests {
