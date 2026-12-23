@@ -57,6 +57,8 @@ final class AddAppSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         view.addSubview(UI.label(L10n.string(.appIdentifierLabel), frame: NSRect(x: 20, y: 78, width: 130, height: 18)))
         field.frame = NSRect(x: 150, y: 76, width: 310, height: 22)
         field.placeholderString = "com.example.App"
+        UI.name(table, .runningApps)
+        UI.name(field, .appIdentifierLabel)
         view.addSubview(field)
         view.addSubview(UI.button(L10n.string(.browse), frame: NSRect(x: 16, y: 16, width: 110, height: 32),
                                   target: self, action: #selector(browse)))
@@ -189,6 +191,9 @@ final class AddWindowSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate
         view.addSubview(UI.label(L10n.string(.valueLabel), frame: NSRect(x: 20, y: 74, width: 120, height: 18)))
         field.frame = NSRect(x: 150, y: 72, width: 310, height: 22)
         field.placeholderString = "AXStandardWindow"
+        UI.name(table, .visibleWindows)
+        UI.name(kindPopup, .matchLabel)
+        UI.name(field, .valueLabel)
         view.addSubview(field)
         view.addSubview(UI.button(L10n.string(.addConfirm), frame: NSRect(x: 240, y: 16, width: 110, height: 32),
                                   target: self, action: #selector(add), isDefault: true))

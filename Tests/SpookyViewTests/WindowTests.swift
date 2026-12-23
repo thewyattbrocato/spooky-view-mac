@@ -40,23 +40,46 @@ import Testing
 
         controls(NSButton.self, in: c.window).filter { $0.title == L10n.string(.remove) }[0].performClick(nil)
         #expect(c.working.apps.map(\.appID) == ["com.example.none"])
-        #expect(windows.selectedRow <= 0)
+        #expect(apps.selectedRow == 1)
+        #expect(windows.selectedRow == 0)
 
         // Editing now changes the app that is shown, and nothing is out of range.
         button(.enableTransparency, in: c.window).performClick(nil)
-        #expect(c.working.apps[0].settings.enabled == (apps.selectedRow == 1))
+        #expect(c.working.apps[0].settings.enabled)
     }
 
-    @Test func removingTheLastAppClearsTheDetails() {
+    @Test func removingAnAppShowsTheNextAppNotOneOfItsWindowRules() {
         var settings = Settings()
-        settings.addApp(appID: "com.example.only")
-        settings.addWindow(appIndex: 0, kind: .titleContains, pattern: "a")
+        for app in ["com.example.first", "com.example.second"] {
+            let index = settings.addApp(appID: app)
+            for pattern in ["a", "b", "c"] { settings.addWindow(appIndex: index, kind: .titleContains, pattern: pattern) }
+        }
         let (c, _, windows) = controller(settings)
         c.selectApp(row: 1)
-        windows.selectRowIndexes([1], byExtendingSelection: false)
+        windows.selectRowIndexes([2], byExtendingSelection: false)
         controls(NSButton.self, in: c.window).filter { $0.title == L10n.string(.remove) }[0].performClick(nil)
+        #expect(windows.selectedRow == 0)
+        button(.enableTransparency, in: c.window).performClick(nil)
+        #expect(c.working.apps[0].settings.enabled)
+        #expect(!c.working.apps[0].windows[1].settings.enabled)
+    }
+
+    @Test func removingTheLastAppShowsWhatIsLeft() {
+        var settings = Settings()
+        for app in ["com.example.first", "com.example.second"] { settings.addApp(appID: app) }
+        settings.addWindow(appIndex: 1, kind: .titleContains, pattern: "a")
+        let (c, apps, windows) = controller(settings)
+        let remove = controls(NSButton.self, in: c.window).filter { $0.title == L10n.string(.remove) }[0]
+        c.selectApp(row: 2)
+        windows.selectRowIndexes([1], byExtendingSelection: false)
+        remove.performClick(nil)
+        #expect(apps.selectedRow == 1)
+        #expect(windows.numberOfRows == 1)
+        remove.performClick(nil)
         #expect(c.working.apps.isEmpty)
+        #expect(apps.selectedRow == 0)          // [All other apps]
         #expect(windows.numberOfRows == 0)
+        #expect(!remove.isEnabled)
     }
 
     @Test func hotkeyIsShownWithoutUndoingAnUnappliedEdit() {

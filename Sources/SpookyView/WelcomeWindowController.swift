@@ -67,6 +67,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
             statusLabels.append(status)
             let button = UI.button(L10n.string(.permissionGrant), frame: NSRect(x: 380, y: y - 2, width: 104, height: 30),
                                    target: self, action: action)
+            UI.name(button, .permissionGrant, key)
             view.addSubview(button)
             grantButtons.append(button)
             y -= 32
@@ -76,6 +77,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         view.addSubview(staleHint)
         repairButton = UI.button(L10n.string(.permissionRepair), frame: NSRect(x: 380, y: 214, width: 104, height: 30),
                                  target: self, action: #selector(repairAccessibility))
+        UI.name(repairButton, .permissionRepair, .permissionAccessibility)
         view.addSubview(repairButton)
         view.addSubview(UI.label(L10n.string(.permissionsExplanation), frame: NSRect(x: 20, y: 96, width: 460, height: 92),
                                  size: NSFont.smallSystemFontSize, wraps: true, secondary: true))

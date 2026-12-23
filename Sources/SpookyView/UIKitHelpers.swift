@@ -34,6 +34,12 @@ enum UI {
         return button
     }
 
+    /// Tells VoiceOver what a control is for, when only its place next to a text shows that.
+    static func name(_ view: NSView, _ parts: L10nKey...) {
+        let text = parts.map { L10n.string($0).trimmingCharacters(in: CharacterSet(charactersIn: ":…")) }
+        view.setAccessibilityLabel(text.joined(separator: ", "))
+    }
+
     /// A single-selection table inside a scroll view.
     static func table(columns: [(id: String, title: String, width: CGFloat)], frame: NSRect, showHeader: Bool,
                       owner: NSTableViewDataSource & NSTableViewDelegate) -> (NSScrollView, NSTableView) {
