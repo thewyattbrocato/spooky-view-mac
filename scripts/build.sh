@@ -8,7 +8,7 @@
 # build/SpookyView-<version>.dmg with only the Command Line Tools (no Xcode).
 #
 #   scripts/build.sh            # universal (arm64 + x86_64) when possible
-#   ARCHS=arm64 scripts/build.sh
+#   ARCHS=arm64 scripts/build.sh          # only these; fails if one cannot be built
 #   BUNDLE_ID=org.example.SpookyView scripts/build.sh
 #   SKIP_TESTS=1 scripts/build.sh
 #
@@ -24,6 +24,7 @@ VERSION="$(sed -n 's/^ *public static let version = "\(.*\)"$/\1/p' "$APPINFO")"
 [ -n "$NAME" ] && [ -n "$VERSION" ] || { echo "build.sh: cannot read name/version from $APPINFO" >&2; exit 1; }
 BUNDLE_ID="${BUNDLE_ID:-org.spookyviewformac.SpookyView}"
 BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
+ARCHS_REQUESTED="${ARCHS:+1}"
 ARCHS="${ARCHS:-arm64 x86_64}"
 MIN_MACOS="14.0"
 
@@ -41,15 +42,36 @@ if [ "${SKIP_TESTS:-0}" != "1" ]; then
   "$ROOT/scripts/test.sh"
 fi
 
-# 1. Compile one slice per architecture, then merge with lipo.
-SLICES=()
+# 1. Compile one slice per architecture, then merge with lipo. Each architecture has
+# its own scratch folder: newer Swift versions put every architecture's product at the
+# same path, so in a shared folder the second build would overwrite the first. It also
+# lets the slices compile at the same time.
+SCRATCH="$ROOT/.build/slices"
+PIDS=()
 for ARCH in $ARCHS; do
   echo "==> Compiling for $ARCH"
-  if swift build -c release --arch "$ARCH" --product SpookyView; then
-    SLICES+=("$(swift build -c release --arch "$ARCH" --show-bin-path)/SpookyView")
+  swift build -c release --arch "$ARCH" --product SpookyView --scratch-path "$SCRATCH/$ARCH" \
+    > "$WORK/build-$ARCH.log" 2>&1 &
+  PIDS+=($!)
+done
+SLICES=()
+I=0
+for ARCH in $ARCHS; do
+  if wait "${PIDS[$I]}"; then
+    SLICE="$WORK/SpookyView-$ARCH"
+    cp "$(swift build -c release --arch "$ARCH" --scratch-path "$SCRATCH/$ARCH" --show-bin-path)/SpookyView" "$SLICE"
+    [ "$(lipo -archs "$SLICE")" = "$ARCH" ] || { echo "build.sh: expected a $ARCH binary, got: $(lipo -archs "$SLICE")" >&2; exit 1; }
+    SLICES+=("$SLICE")
   else
+    cat "$WORK/build-$ARCH.log" >&2
+    # An architecture that was asked for by name must not go missing silently.
+    if [ "$ARCHS_REQUESTED" = "1" ]; then
+      echo "build.sh: $ARCH build failed" >&2
+      exit 1
+    fi
     echo "build.sh: warning: $ARCH build failed; continuing without it" >&2
   fi
+  I=$((I + 1))
 done
 [ ${#SLICES[@]} -gt 0 ] || { echo "build.sh: no architecture built" >&2; exit 1; }
 
@@ -62,6 +84,7 @@ iconutil -c icns "$WORK/AppIcon.iconset" -o "$WORK/AppIcon.icns"
 echo "==> Assembling $APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/en.lproj" "$APP/Contents/Resources/nl.lproj"
 lipo -create "${SLICES[@]}" -output "$APP/Contents/MacOS/SpookyView"
+echo "    Architectures: $(lipo -archs "$APP/Contents/MacOS/SpookyView")"
 cp "$WORK/AppIcon.icns" "$WORK/MenuBarIcon.png" "$APP/Contents/Resources/"
 cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$APP/Contents/Resources/"
 

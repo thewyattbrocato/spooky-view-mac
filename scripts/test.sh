@@ -16,5 +16,11 @@ for LIB in "$DEV/Library/Developer/usr/lib" "$DEV/Platforms/MacOSX.platform/Deve
     FLAGS+=(-Xlinker -rpath -Xlinker "$LIB")
   fi
 done
+# Newer Command Line Tools keep the macro plugin (#expect, @Test) in a subfolder the
+# compiler does not search; without it every test file fails to compile.
+MACROS="$DEV/usr/lib/swift/host/plugins/testing"
+if [ -f "$MACROS/libTestingMacros.dylib" ]; then
+  FLAGS+=(-Xswiftc -plugin-path -Xswiftc "$MACROS")
+fi
 cd "$ROOT"
 exec swift test ${FLAGS[@]+"${FLAGS[@]}"} "$@"
