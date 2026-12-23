@@ -101,8 +101,8 @@ final class OverlaySession {
     private var display: ScreenGeometry.Display?
     private var content: CaptureContent?
     /// One per stream: frames of the background must not hide that the window capture fails.
-    private var backgroundRetry = RetryBackoff(first: 0.5, limit: 30)
-    private var windowRetry = RetryBackoff(first: 0.5, limit: 30)
+    private var backgroundRetry = RetryBackoff(first: 0.5, limit: 10)
+    private var windowRetry = RetryBackoff(first: 0.5, limit: 10)
     private static let framesPerSecond = 30
 
     /// Called when capture needs fresh shareable content (new display, new mode).
@@ -250,7 +250,6 @@ final class OverlaySession {
     private func applyMode() {
         if pinned {
             panel.level = .floating
-            panel.ignoresMouseEvents = false
             windowLayer.isHidden = false
             // Start at once from the content seen last, if the window is in it.
             if let content, content.hasWindow(targetID) {
@@ -260,7 +259,6 @@ final class OverlaySession {
             }
         } else {
             panel.level = .normal
-            panel.ignoresMouseEvents = true
             windowLayer.isHidden = true
             windowLayer.contents = nil
             windowStream?.stop()
@@ -270,7 +268,11 @@ final class OverlaySession {
     }
 
     private func applyOpacity() {
-        if dragSuspended {
+        // Without a picture of the window the copy would hide it behind the background and
+        // still take its clicks: show nothing until there is one.
+        let showsCopy = pinned && windowLayer.contents != nil
+        if panel.ignoresMouseEvents == showsCopy { panel.ignoresMouseEvents = !showsCopy }
+        if dragSuspended || (pinned && !showsCopy) {
             panel.alphaValue = 0
             return
         }
@@ -308,8 +310,10 @@ final class OverlaySession {
             backgroundLayer.contents = surface
             backgroundRetry.reset()
         } else {
+            let isFirst = windowLayer.contents == nil
             windowLayer.contents = surface
             windowRetry.reset()
+            if isFirst { applyOpacity() }
         }
     }
 
@@ -357,6 +361,7 @@ final class OverlaySession {
             windowStream = nil
             windowLayer.contents = nil
             windowRetry.failed(at: now())
+            applyOpacity()
         }
         if CaptureStopReason(error) == .user { onStoppedByUser?() }
     }

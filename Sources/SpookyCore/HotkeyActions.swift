@@ -148,20 +148,38 @@ public enum HotkeyLogic {
         return reference
     }
 
-    /// Copies what a hotkey just changed (`rule`, the live rule after `apply`) into
-    /// another copy of the settings, such as the one open in the Setup window.
+    /// Copies what a hotkey just changed (the rule at `reference` in `live`, after `apply`)
+    /// into another copy of the settings, such as the one open in the Setup window.
     ///
     /// Like upstream's ApplyHotkeySettings this copies the resulting values. Applying
     /// the action a second time would give the opposite result for the toggles when
     /// the copy has edits that are not applied yet.
+    ///
+    /// A rule that was removed from the copy comes back as it is now. The values of a window
+    /// rule must not end up in the app's rule, or they would apply to all its windows.
     public static func mirror(
         _ action: HotkeyAction,
-        rule: ModificationSettings,
+        from live: Settings,
+        _ liveReference: RuleReference,
         to settings: inout Settings,
         window: WindowIdentity,
         appDisplayName: String? = nil
     ) {
-        guard let reference = RuleMatcher.reference(in: settings, for: window, includeGlobal: false) else {
+        let rule = live[liveReference]
+        let found = RuleMatcher.reference(in: settings, for: window, includeGlobal: false)
+        if case .window(let app, let index) = liveReference {
+            var hasWindowRule = false
+            if case .window = found { hasWindowRule = true }
+            if !hasWindowRule {
+                let matcher = live.apps[app].windows[index]
+                let copyIndex = settings.addApp(appID: window.appID, displayName: appDisplayName)
+                if let added = settings.addWindow(appIndex: copyIndex, kind: matcher.kind, pattern: matcher.pattern) {
+                    settings.apps[copyIndex].windows[added].settings = rule
+                }
+                return
+            }
+        }
+        guard let reference = found else {
             let index = settings.addApp(appID: window.appID, displayName: appDisplayName)
             settings.apps[index].settings = rule
             return

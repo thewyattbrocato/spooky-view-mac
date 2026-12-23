@@ -19,17 +19,20 @@ import SpookyCore
 
 @MainActor
 final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
-    private let store = SettingsStore(store: UserDefaults.standard)
+    private let store: SettingsStore
     /// Live settings, including hotkey changes that are not auto-saved.
-    private var settings = Settings()
+    private(set) var settings = Settings()
     /// What is on disk (upstream saves app flags separately from the rules).
     private var persisted = Settings()
-    private var isPaused = false
+    private(set) var isPaused = false
 
-    private var engine: TransparencyEngine!
+    /// Tests set these themselves, without a menu bar item, hotkeys or windows on the screen.
+    var engine: TransparencyEngine! {
+        didSet { engine.onStoppedByUser = { [weak self] in self?.pauseAfterUserStoppedRecording() } }
+    }
     private var hotkeys: HotkeyManager!
-    private var updates: UpdateController!
-    private var statusItem: NSStatusItem!
+    var updates: UpdateController!
+    private var statusItem: NSStatusItem?
     private var pauseItem: NSMenuItem!
     private var permissionsItem: NSMenuItem!
     private var permissionsSeparator: NSMenuItem!
@@ -43,6 +46,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMe
     private var showSetupNotification: Notification.Name {
         Notification.Name((Bundle.main.bundleIdentifier ?? "SpookyView") + ".show-setup")
     }
+
+    init(store: KeyValueStore = UserDefaults.standard) { self.store = SettingsStore(store: store) }
 
     // MARK: Startup (upstream AppMain.cpp)
 
@@ -64,7 +69,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMe
         }
 
         engine = TransparencyEngine { [weak self] in self?.settings ?? Settings() }
-        engine.onStoppedByUser = { [weak self] in self?.pauseAfterUserStoppedRecording() }
         hotkeys = HotkeyManager { [weak self] action in self?.handleHotkey(action) }
         updates = UpdateController(store: UserDefaults.standard,
                                    isDisabled: { [weak self] in self?.settings.disableUpdateCheck ?? true },
@@ -131,7 +135,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMe
         openWelcome()
         let addApp = AddAppSheet { _, _ in }
         let addWindow = AddWindowSheet(appID: "com.apple.finder") { _, _ in }
-        menuNeedsUpdate(statusItem.menu!)
+        menuNeedsUpdate(statusItem!.menu!)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             MainActor.assumeIsolated {
                 var windows: [(String, NSWindow)] = []
@@ -140,7 +144,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMe
                 if let w = self.welcomeController?.window { windows.append(("welcome", w)) }
                 windows.append(("add-app", addApp.window))
                 windows.append(("add-window", addWindow.window))
-                SelfTest.run(statusItem: self.statusItem, windows: windows, output: output)
+                SelfTest.run(statusItem: self.statusItem!, windows: windows, output: output)
                 exit(0)
             }
         }
@@ -149,11 +153,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMe
     // MARK: Menu bar item (upstream CNotifyIcon + context menu)
 
     private func buildStatusItem() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = Icons.menuBarGhost
         statusItem.button?.toolTip = AppInfo.name
         statusItem.button?.setAccessibilityLabel(AppInfo.name)
+        statusItem.menu = makeMenu()
+        self.statusItem = statusItem
+        refreshUpdateItem()
+    }
 
+    func makeMenu() -> NSMenu {
         let menu = NSMenu()
         menu.delegate = self
         permissionsItem = NSMenuItem(title: L10n.string(.menuPermissions), action: #selector(openWelcome), keyEquivalent: "")
@@ -173,8 +182,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMe
             if item.action != nil && item.action != #selector(NSApplication.terminate(_:)) { item.target = self }
             menu.addItem(item)
         }
-        statusItem.menu = menu
-        refreshUpdateItem()
+        return menu
     }
 
     /// "Update to <version>…" sits at the top of the menu while a newer version is known.
@@ -249,7 +257,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMe
     }
 
     @objc func openSettings() {
-        if let settingsController { settingsController.show(); return }
+        (settingsController ?? makeSettings()).show()
+    }
+
+    func makeSettings() -> SettingsWindowController {
         let preferences = AppPreferences(
             launchAtLogin: LoginItem.isEnabled, disableUpdateCheck: settings.disableUpdateCheck,
             skipWelcome: settings.skipWelcome, allowFullTransparency: settings.allowFullTransparency,
@@ -260,7 +271,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMe
             onOK: { [weak self] p in self?.applyPreferences(p) },
             onClose: { [weak self] in self?.settingsController = nil })
         settingsController = controller
-        controller.show()
+        return controller
     }
 
     private func applyPreferences(_ p: AppPreferences) {
@@ -275,6 +286,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMe
             }
         }
         settings.disableUpdateCheck = p.disableUpdateCheck
+        // Only a change: the box in the Welcome window is saved when that closes, and may have
+        // been ticked since this window opened.
+        if p.skipWelcome != settings.skipWelcome { welcomeController?.setSkipWelcome(p.skipWelcome) }
         settings.skipWelcome = p.skipWelcome
         settings.allowFullTransparency = p.allowFullTransparency
         settings.disableHotkeyAutosave = p.disableHotkeyAutosave
@@ -284,12 +298,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMe
             if p.enableHotkeys { hotkeys.register() } else { hotkeys.unregister() }
         }
         setupController?.setAllowFullTransparency(p.allowFullTransparency)
-        welcomeController?.setSkipWelcome(p.skipWelcome)
         saveFlags()
     }
 
     @objc func openWelcome() {
-        if let welcomeController { welcomeController.show(); return }
+        (welcomeController ?? makeWelcome()).show()
+    }
+
+    func makeWelcome() -> WelcomeWindowController {
         let controller = WelcomeWindowController(
             skipWelcome: settings.skipWelcome,
             onSetupApps: { [weak self] in self?.openSetup() },
@@ -304,7 +320,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMe
                 }
             })
         welcomeController = controller
-        controller.show()
+        return controller
     }
 
     @objc func showAbout() { AboutPanel.show() }
@@ -323,9 +339,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMe
     private func setPaused(_ paused: Bool, restoreWindows: Bool) {
         isPaused = paused
         engine.setPaused(paused, restoreWindows: restoreWindows)
-        pauseItem.state = isPaused ? .on : .off
-        statusItem.button?.appearsDisabled = isPaused
-        statusItem.button?.toolTip = isPaused ? L10n.format(.tooltipPaused, AppInfo.name) : AppInfo.name
+        pauseItem?.state = isPaused ? .on : .off
+        statusItem?.button?.appearsDisabled = isPaused
+        statusItem?.button?.toolTip = isPaused ? L10n.format(.tooltipPaused, AppInfo.name) : AppInfo.name
     }
 
     // MARK: Hotkeys (upstream WindowsEnum::*ActiveWindow)
@@ -337,7 +353,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMe
         }
         let reference = HotkeyLogic.apply(action, to: &settings, window: focused.identity, appDisplayName: focused.appName)
         if !settings.disableHotkeyAutosave { saveAll() }
-        setupController?.mirrorHotkey(action, rule: settings[reference], window: focused.identity, appName: focused.appName)
+        setupController?.mirrorHotkey(action, from: settings, reference, window: focused.identity, appName: focused.appName)
         // While paused the change is stored but not applied (the engine is frozen).
         engine.refresh()
     }

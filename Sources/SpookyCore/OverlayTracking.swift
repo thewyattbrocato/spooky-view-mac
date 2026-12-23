@@ -39,19 +39,20 @@ public enum OverlayPlanner {
 // MARK: - Capture that stops
 
 public enum CaptureStopReason: Equatable, Sendable {
-    /// The person stopped the recording from the macOS menu bar, or refused it.
+    /// The person stopped the recording from the macOS menu bar.
     /// Starting it again by itself would override them.
     case user
     /// Anything else, such as the display going to sleep: worth trying again.
     case failure
 
-    /// `SCStreamErrorDomain`, and its codes for "user declined" and "user stopped".
+    /// `SCStreamErrorDomain`, and its code for "user stopped". "User declined" (-3801) is
+    /// about the permission, which can still be given: that is worth trying again.
     static let streamErrorDomain = "com.apple.ScreenCaptureKit.SCStreamErrorDomain"
-    static let userCodes: Set<Int> = [-3801, -3817]
+    static let userStopped = -3817
 
     public init(_ error: Error?) {
         guard let error = error as NSError?, error.domain == Self.streamErrorDomain,
-              Self.userCodes.contains(error.code) else { self = .failure; return }
+              error.code == Self.userStopped else { self = .failure; return }
         self = .user
     }
 }
@@ -91,25 +92,32 @@ public struct RetryBackoff: Equatable, Sendable {
 ///
 /// Reading subroles is a blocking call into the other app, made from the 10 Hz
 /// loop. An app that hangs, or a window that Accessibility does not list, must
-/// therefore not be asked again on every tick.
+/// therefore not be asked again on every tick. An app that does answer may list a new
+/// window a moment later, so that is asked again soon.
 public struct SubroleCache: Sendable {
     private var known: [UInt32: String] = [:]
     private var misses: [UInt32: RetryBackoff] = [:]
+    private var silentApps: [Int32: RetryBackoff] = [:]
     private var lastFetch: [Int32: Date] = [:]
 
     public init() {}
 
     /// - Parameters:
     ///   - now: the time of this tick; an app is asked at most once per tick.
-    ///   - fetch: reads the subroles of all windows of the app.
+    ///   - fetch: reads the subroles of all windows of the app; nil when it does not answer.
     public mutating func subrole(of window: UInt32, pid: Int32, now: Date,
-                                 fetch: () -> [UInt32: String]) -> String? {
+                                 fetch: () -> [UInt32: String]?) -> String? {
         if let hit = known[window] { return hit }
-        var backoff = misses[window] ?? RetryBackoff(first: 0.2, limit: 5)
-        guard backoff.isDue(at: now) else { return nil }
+        var backoff = misses[window] ?? RetryBackoff(first: 0.2, limit: 0.5)
+        guard backoff.isDue(at: now), silentApps[pid]?.isDue(at: now) ?? true else { return nil }
         if lastFetch[pid] != now {
             lastFetch[pid] = now
-            known.merge(fetch()) { _, new in new }
+            guard let answer = fetch() else {
+                silentApps[pid, default: RetryBackoff(first: 0.2, limit: 5)].failed(at: now)
+                return nil
+            }
+            silentApps[pid] = nil
+            known.merge(answer) { _, new in new }
         }
         if let found = known[window] {
             misses[window] = nil
@@ -124,6 +132,7 @@ public struct SubroleCache: Sendable {
     public mutating func prune(windows: Set<UInt32>, pids: Set<Int32>) {
         known = known.filter { windows.contains($0.key) }
         misses = misses.filter { windows.contains($0.key) }
+        silentApps = silentApps.filter { pids.contains($0.key) }
         lastFetch = lastFetch.filter { pids.contains($0.key) }
     }
 }

@@ -62,6 +62,61 @@ import Testing
         #expect(mac.loads.count == loads)
     }
 
+    // MARK: What is left out of a capture
+
+    /// An overlay that captures itself, or its window, leaves trails and turns opaque.
+    @Test func overlaysAndTheirOwnWindowsAreNeverCaptured() {
+        func check() {
+            let panels = Set(mac.panels.map(\.windowID))
+            let backgrounds = mac.captures.filter { $0.isRunning && $0.excluded != nil }
+            #expect(panels.count == mac.windows.count)
+            #expect(backgrounds.count == mac.windows.count)
+            for capture in backgrounds { #expect(capture.excluded == panels.union([capture.target])) }
+        }
+        mac.add(1)
+        mac.add(2, alwaysOnTop: true)
+        mac.front = 1
+        mac.run(1)
+        check()
+        // The captures that run already must leave out a new overlay as well.
+        mac.add(3)
+        mac.run(1)
+        check()
+    }
+
+    /// Something may never be listed; that must not become a question twice a second.
+    @Test func aWindowThatIsNeverListedIsAskedForLessAndLessOften() {
+        mac.add(1)
+        mac.run(1)
+        mac.hidesPanels = true
+        mac.add(2)
+        let loads = mac.loads.count
+        mac.run(600)
+        #expect(mac.loads.count - loads > 10)
+        #expect(mac.loads.count - loads < 40)
+        // A new overlay does not have to wait for that.
+        mac.hidesPanels = false
+        mac.add(3)
+        mac.run(1.2)
+        #expect(mac.captures.first { $0.target == 1 }?.excluded?.count == 4)
+    }
+
+    @Test func anOverlayIsKeptDirectlyAboveItsWindow() {
+        mac.add(1)
+        mac.run(1)
+        let panel = mac.sessions[0].panel as! HiddenPanel
+        let entry = WindowEntry(id: mac.sessions[0].windowNumber, pid: getpid(), frame: mac.windows[0].frame,
+                                title: nil, layer: 0, alpha: 1)
+        mac.windows.insert(entry, at: 0)
+        mac.run(0.1)
+        let before = panel.ordersAbove
+        mac.run(5)
+        #expect(panel.ordersAbove == before)    // it is in its place
+        mac.windows.swapAt(0, 1)                // the window came forward
+        mac.run(0.1)
+        #expect(panel.ordersAbove == before + 1)
+    }
+
     // MARK: Captures that fail
 
     @Test func aFailedCaptureStartsAgain() {
@@ -78,7 +133,7 @@ import Testing
         mac.add(1)
         mac.run(600) { mac.captures.last?.isRunning == true ? mac.captures.last!.fail() : () }
         #expect(mac.captures.count > 15)
-        #expect(mac.captures.count < 40)   // not 1200, twice a second
+        #expect(mac.captures.count < 80)   // not 1200, twice a second
     }
 
     /// The background keeps sending frames while the copy of the window itself fails.
@@ -93,7 +148,7 @@ import Testing
             for copy in mac.captures.dropFirst() where copy.isRunning { copy.fail() }
         }
         #expect(background.isRunning)
-        #expect(mac.captures.count < 40)
+        #expect(mac.captures.count < 80)
     }
 
     @Test func aLockedScreenRecovers() {
@@ -101,20 +156,45 @@ import Testing
         mac.canCapture = false
         mac.run(120)
         #expect(mac.running == 0)
-        #expect(mac.loads.count < 15)
+        #expect(mac.loads.count < 25)
         mac.canCapture = true
-        mac.run(31)
+        mac.run(10.6)
         #expect(mac.running == 1)
     }
 
-    @Test func wakingUpDoesNotWaitForTheNextTry() {
+    /// The real notifications, up to the overlay that works again.
+    @Test(arguments: ["unlock", "wake", "screens", "session"])
+    func theNextTryDoesNotHaveToWaitAfter(_ event: String) {
         mac.add(1)
         mac.canCapture = false
+        mac.engine.start()
+        defer { mac.engine.stop() }
         mac.run(120)
+        // Just after a failed try the next one is ten seconds away.
+        let loads = mac.loads.count
+        while mac.loads.count == loads { mac.run(0.1) }
         mac.canCapture = true
-        mac.engine.retryCaptureNow()
+        mac.run(0.6)
+        #expect(mac.running == 0)
+        switch event {
+        case "unlock": mac.unlock()
+        case "wake": mac.workspaceNotifications.post(name: NSWorkspace.didWakeNotification, object: nil)
+        case "screens": mac.workspaceNotifications.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        default: mac.workspaceNotifications.post(name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        }
         mac.run(0.6)
         #expect(mac.running == 1)
+    }
+
+    @Test func aChangeOfTheDisplaysIsNoticed() {
+        mac.add(1)
+        mac.engine.start()
+        defer { mac.engine.stop() }
+        mac.run(1)
+        #expect(mac.sessions[0].panel.frame.minY == 700)
+        mac.arrangement[0].bounds.size.height = 800
+        mac.appNotifications.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        #expect(mac.sessions[0].panel.frame.minY == 500)
     }
 
     @Test func aDisplayThatComesBackIsCapturedAgain() {
@@ -123,7 +203,7 @@ import Testing
         mac.run(20)
         #expect(mac.running == 0)
         mac.displays = [1]
-        mac.run(31)
+        mac.run(10.6)
         #expect(mac.running == 1)
     }
 
@@ -139,19 +219,33 @@ import Testing
     // MARK: Stopped by the person
 
     @Test func stoppingTheRecordingStaysStoppedUntilThePauseEnds() {
+        let app = AppController(store: MemoryStore())
+        app.engine = mac.engine
         mac.add(1)
         mac.add(2)
-        mac.engine.onStoppedByUser = { [mac] in mac.engine.setPaused(true, restoreWindows: true) }
         mac.run(1)
         let started = mac.captures.count
         mac.captures[0].fail(SCStreamError.Code.userStopped.rawValue)
+        #expect(app.isPaused)
         mac.run(60)
         #expect(mac.running == 0)
         #expect(mac.captures.count == started)
         #expect(mac.sessions.allSatisfy { !$0.panel.isVisible })
-        mac.engine.setPaused(false, restoreWindows: true)
+        app.togglePause()
         mac.run(1)
         #expect(mac.running == 2)
+    }
+
+    /// macOS can ask again whether the app may record; the answer may still be yes.
+    @Test func aDeclinedPermissionIsNotAStop() {
+        let app = AppController(store: MemoryStore())
+        app.engine = mac.engine
+        mac.add(1)
+        mac.run(1)
+        mac.captures[0].fail(SCStreamError.Code.userDeclined.rawValue)
+        #expect(!app.isPaused)
+        mac.run(1)
+        #expect(mac.running == 1)
     }
 
     // MARK: Pausing and always on top
@@ -161,6 +255,7 @@ import Testing
         mac.front = 99
         mac.run(1)
         let panel = mac.sessions[0].panel
+        mac.captures.forEach { $0.sendFrame() }
         #expect(panel.level == .floating && !panel.ignoresMouseEvents)
         mac.engine.setPaused(true, restoreWindows: false)
         mac.front = 1
@@ -168,6 +263,7 @@ import Testing
         #expect(panel.level == .normal && panel.ignoresMouseEvents)
         mac.front = 99
         mac.run(0.6)
+        mac.captures.last!.sendFrame()
         #expect(panel.level == .floating && !panel.ignoresMouseEvents)
         #expect(mac.running == 2)
     }
@@ -177,6 +273,25 @@ import Testing
         mac.add(1)
         mac.run(5)
         #expect(mac.sessions.isEmpty)
+    }
+
+    /// Without a picture it would hide the real window and still take its clicks.
+    @Test func aCopyWithoutAPictureIsNotShown() {
+        mac.add(1, alwaysOnTop: true)
+        mac.front = 99
+        mac.run(1)
+        let panel = mac.sessions[0].panel
+        let background = mac.captures.first { $0.excluded != nil }!
+        let copy = mac.captures.first { $0.excluded == nil }!
+        background.sendFrame()
+        mac.run(0.1)
+        #expect(panel.alphaValue == 0 && panel.ignoresMouseEvents)
+        copy.sendFrame()
+        #expect(panel.alphaValue == 1 && !panel.ignoresMouseEvents)
+        mac.run(0.1)
+        #expect(panel.alphaValue == 1 && !panel.ignoresMouseEvents)
+        copy.fail()
+        #expect(panel.alphaValue == 0 && panel.ignoresMouseEvents)
     }
 
     // MARK: Following

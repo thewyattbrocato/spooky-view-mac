@@ -90,7 +90,9 @@ import Testing
         c.selectApp(row: 1)
         button(.enableTransparency, in: c.window).performClick(nil)   // ticked, not applied yet
         // The hotkey then turns the live rule on as well.
-        c.mirrorHotkey(.toggleTransparency, rule: rule(128), window: WindowIdentity(appID: "com.example.editor"), appName: "Editor")
+        settings.apps[0].settings.enabled = true
+        c.mirrorHotkey(.toggleTransparency, from: settings, .app(0),
+                       window: WindowIdentity(appID: "com.example.editor"), appName: "Editor")
         #expect(c.working.apps[0].settings.enabled)
         #expect(button(.enableTransparency, in: c.window).state == .on)
     }
@@ -155,6 +157,17 @@ import Testing
         #expect(sheet.field.stringValue == "Untyped")
     }
 
+    /// A typed title can never match as a window type.
+    @Test func pickingAWindowSetsBothTheMatchAndItsValue() {
+        let sheet = windowSheet()
+        sheet.kindPopup.selectItem(at: 1)
+        sheet.kindChanged()
+        sheet.field.stringValue = "Drafts"
+        sheet.selectWindow(row: 0)
+        #expect(sheet.kindPopup.indexOfSelectedItem == 0)
+        #expect(sheet.field.stringValue == "AXStandardWindow")
+    }
+
     @Test func typedValueIsKept() {
         let sheet = windowSheet()
         sheet.selectWindow(row: 0)
@@ -205,8 +218,9 @@ import Testing
         #expect(s.panel.ignoresMouseEvents)
         #expect(s.panel.level == .normal)
         s.apply(frame: frame, effect: effect, pinned: true)
-        #expect(!s.panel.ignoresMouseEvents)
         #expect(s.panel.level == .floating)
+        s.received(IOSurface(properties: [.width: 2, .height: 2, .bytesPerElement: 4])!, background: false)
+        #expect(!s.panel.ignoresMouseEvents)
         s.apply(frame: frame, effect: effect, pinned: false)
         #expect(s.panel.ignoresMouseEvents)
         #expect(s.panel.level == .normal)
@@ -247,7 +261,12 @@ extension OverlaySessionTests {
         let surface = try #require(IOSurface(properties: [.width: 2, .height: 2, .bytesPerElement: 4]))
         let now = Date()
         for _ in 0..<8 { s.captureFailed(at: now) }
-        #expect(!s.wantsCapture(at: now.addingTimeInterval(20)))
+        #expect(!s.wantsCapture(at: now.addingTimeInterval(9)))
+        // Give the background a stream, so that only the copy is waiting.
+        s.makeCapture = { FakeCapture(target: 1, onFrame: $0, onStop: $1) }
+        s.configureCapture(content: FakeContent(windows: []), ownWindowIDs: [])
+        s.received(surface, background: true)
+        #expect(!s.wantsCapture(at: now.addingTimeInterval(9)))
         s.received(surface, background: false)
         #expect(s.wantsCapture(at: now))          // the window's own frame does reset it
         for _ in 0..<8 { s.captureFailed(at: now) }
@@ -259,9 +278,11 @@ extension OverlaySessionTests {
 /// SpookyCore spells these out because it does not import ScreenCaptureKit.
 @Suite struct ScreenCaptureKitFactsTests {
     @Test func userStopIsRecognised() {
-        for code in [SCStreamError.Code.userStopped, .userDeclined] {
-            #expect(CaptureStopReason(NSError(domain: SCStreamErrorDomain, code: code.rawValue)) == .user)
+        func reason(_ code: SCStreamError.Code) -> CaptureStopReason {
+            CaptureStopReason(NSError(domain: SCStreamErrorDomain, code: code.rawValue))
         }
+        #expect(reason(.userStopped) == .user)
+        #expect(reason(.userDeclined) == .failure)
         for code in [SCStreamError.Code.failedToStart, .noCaptureSource, .internalError] {
             #expect(CaptureStopReason(NSError(domain: SCStreamErrorDomain, code: code.rawValue)) == .failure)
         }

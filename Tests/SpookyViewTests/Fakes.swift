@@ -9,10 +9,21 @@ import SpookyCore
 /// A real overlay panel that is never put on the screen.
 final class HiddenPanel: OverlayPanel {
     private(set) var isOrderedIn = false
+    /// How often it was put directly above another window.
+    private(set) var ordersAbove = 0
     override var isVisible: Bool { isOrderedIn }
     override func orderFront(_ sender: Any?) { isOrderedIn = true }
-    override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) { isOrderedIn = place != .out }
+    override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
+        isOrderedIn = place != .out
+        if place == .above { ordersAbove += 1 }
+    }
     override func orderOut(_ sender: Any?) { isOrderedIn = false }
+}
+
+/// Remembers what it was made for.
+final class FakeFilter: SCContentFilter, @unchecked Sendable {
+    /// For a display: the windows that are left out.
+    var excluded: Set<CGWindowID>?
 }
 
 /// One capture of the overlay code, answered by the test.
@@ -21,15 +32,24 @@ final class HiddenPanel: OverlayPanel {
     let onStop: @MainActor (Error?) -> Void
     nonisolated(unsafe) var isRunning = false
     nonisolated(unsafe) private(set) var configuration: SCStreamConfiguration!
-    init(onFrame: @escaping @MainActor (IOSurface) -> Void, onStop: @escaping @MainActor (Error?) -> Void) {
+    nonisolated(unsafe) private var filter: FakeFilter?
+    /// The window whose overlay this is.
+    let target: CGWindowID
+    /// The windows a capture of the display leaves out; nil for the capture of one window.
+    var excluded: Set<CGWindowID>? { filter?.excluded }
+
+    init(target: CGWindowID, onFrame: @escaping @MainActor (IOSurface) -> Void,
+         onStop: @escaping @MainActor (Error?) -> Void) {
+        self.target = target
         self.onFrame = onFrame
         self.onStop = onStop
     }
     nonisolated func start(filter: SCContentFilter, configuration: SCStreamConfiguration) {
         isRunning = true
+        self.filter = filter as? FakeFilter
         self.configuration = configuration
     }
-    nonisolated func update(filter: SCContentFilter) {}
+    nonisolated func update(filter: SCContentFilter) { self.filter = filter as? FakeFilter }
     nonisolated func update(configuration: SCStreamConfiguration) { self.configuration = configuration }
     nonisolated func stop() { isRunning = false }
 
@@ -44,10 +64,20 @@ struct FakeContent: CaptureContent {
     var displays: Set<CGDirectDisplayID> = [1]
     var windows: Set<CGWindowID>
     func hasWindow(_ id: CGWindowID) -> Bool { windows.contains(id) }
+    /// Like the real one, this can only leave out windows it knows.
     func displayFilter(_ id: CGDirectDisplayID, excluding: Set<CGWindowID>) -> SCContentFilter? {
-        displays.contains(id) ? SCContentFilter() : nil
+        guard displays.contains(id) else { return nil }
+        let filter = FakeFilter()
+        filter.excluded = excluding.intersection(windows)
+        return filter
     }
-    func windowFilter(_ id: CGWindowID) -> SCContentFilter? { windows.contains(id) ? SCContentFilter() : nil }
+    func windowFilter(_ id: CGWindowID) -> SCContentFilter? { windows.contains(id) ? FakeFilter() : nil }
+}
+
+final class MemoryStore: KeyValueStore {
+    private var values: [String: Any] = [:]
+    func data(forKey key: String) -> Data? { values[key] as? Data }
+    func set(_ value: Any?, forKey key: String) { values[key] = value }
 }
 
 /// The real engine and overlays on a pretend Mac: windows, clock and capture are the test's.
@@ -66,6 +96,16 @@ struct FakeContent: CaptureContent {
     var holdsAnswers = false
     var heldAnswers: [() -> Void] = []
     var settings = Settings()
+    /// The answer of the Accessibility API, for each app; nil when it hangs.
+    var subroles: (pid_t) -> [CGWindowID: String]? = { _ in [:] }
+    let workspaceNotifications = NotificationCenter()
+    let appNotifications = NotificationCenter()
+    private(set) var unlock: (@MainActor () -> Void)!
+    /// Overlay panels that the system lists. AppKit puts a panel on the screen some time after
+    /// the tick that ordered it in, never during it.
+    private var listedPanels: Set<CGWindowID> = []
+    /// The system never lists new panels.
+    var hidesPanels = false
 
     private(set) var captures: [FakeCapture] = []
     private(set) var sessions: [OverlaySession] = []
@@ -81,11 +121,18 @@ struct FakeContent: CaptureContent {
         system.frontmostPID = { [unowned self] in front }
         system.mouseDown = { [unowned self] in mouseDown }
         system.identity = { AppIdentity(appID: "app\($0)", name: "App \($0)") }
-        system.subroles = { _ in [:] }
+        system.subroles = { [unowned self] in subroles($0) }
+        system.workspaceNotifications = workspaceNotifications
+        system.appNotifications = appNotifications
+        system.unlocks = { [unowned self] in
+            unlock = $0
+            return UnlockObserver(name: "SpookyViewTests.\(UUID())", onUnlock: {})
+        }
         system.loadContent = { [unowned self] answer in
             loads.append(now)
             let reply = { [unowned self] in
-                answer(canCapture ? FakeContent(displays: displays, windows: Set(windows.map(\.id))) : nil)
+                let known = listedPanels.union(windows.map(\.id))
+                answer(canCapture ? FakeContent(displays: displays, windows: known) : nil)
             }
             if holdsAnswers { heldAnswers.append(reply) } else { reply() }
         }
@@ -95,7 +142,7 @@ struct FakeContent: CaptureContent {
             session.primaryHeight = { [unowned self] in arrangement[0].bounds.height }
             session.findDisplay = { [unowned self] in ScreenGeometry.bestDisplay(for: $0, among: arrangement) }
             session.makeCapture = { [unowned self] onFrame, onStop in
-                let capture = FakeCapture(onFrame: onFrame, onStop: onStop)
+                let capture = FakeCapture(target: window.id, onFrame: onFrame, onStop: onStop)
                 captures.append(capture)
                 return capture
             }
@@ -103,6 +150,11 @@ struct FakeContent: CaptureContent {
             return session
         }
         engine = TransparencyEngine(system: system) { [unowned self] in settings }
+    }
+
+    /// The overlay panels that are ordered in, with the window each belongs to.
+    var panels: [(windowID: CGWindowID, target: CGWindowID)] {
+        sessions.filter(\.panel.isVisible).map { ($0.windowNumber, $0.targetID) }
     }
 
     var running: Int { captures.filter(\.isRunning).count }
@@ -126,6 +178,7 @@ struct FakeContent: CaptureContent {
         for _ in 0..<Int((seconds * 10).rounded()) {
             now.addTimeInterval(0.1)
             engine.tick()
+            if !hidesPanels { listedPanels = Set(panels.map(\.windowID)) }
             each()
         }
     }

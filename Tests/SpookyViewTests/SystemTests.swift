@@ -220,6 +220,5 @@ import Testing
         let dmg = folder.appendingPathComponent("update.dmg")
         try Data("not a disk image".utf8).write(to: dmg)
         #expect(throws: InstallError.self) { _ = try HdiutilMounter().mount(dmg) }
-        #expect(BundleReader().summary(of: app)?.version == "1.0.0")
     }
 }

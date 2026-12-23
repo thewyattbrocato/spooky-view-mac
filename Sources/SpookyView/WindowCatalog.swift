@@ -167,10 +167,14 @@ enum AXHelper {
         windows(of: pid).first { self.windowID($0) == windowID }
     }
 
-    /// Subroles of all AX windows of a process, keyed by window id.
-    static func subroles(of pid: pid_t) -> [CGWindowID: String] {
+    /// Subroles of all AX windows of a process, keyed by window id; nil when it does not answer.
+    static func subroles(of pid: pid_t) -> [CGWindowID: String]? {
+        guard isTrusted else { return [:] }
+        var value: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(appElement(pid), kAXWindowsAttribute as CFString, &value)
+        if error == .cannotComplete { return nil }
         var result: [CGWindowID: String] = [:]
-        for window in windows(of: pid) {
+        for window in value as? [AXUIElement] ?? [] {
             if let id = windowID(window), let subrole = subrole(window) {
                 result[id] = subrole
             }

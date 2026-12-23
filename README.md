@@ -339,8 +339,9 @@ not repeated yet for the changes to the overlay code since then:
 
 Not verified:
 
-- Behaviour with Spaces, full-screen apps, Mission Control and more than one display, and
-  CPU use with several transparent windows.
+- Behaviour with Spaces, full-screen apps, Mission Control, more than one display and the
+  lock screen, and CPU use with several transparent windows. What is captured on several
+  displays, and starting again after unlocking, is tested with pretend displays only.
 - The other hotkeys acting on real windows, the launch-at-login toggle, and a real update of
   the installed app from GitHub, including its relaunch
   (see [docs/update-test-plan.md](docs/update-test-plan.md)).

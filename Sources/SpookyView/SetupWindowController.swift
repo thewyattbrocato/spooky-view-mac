@@ -162,10 +162,11 @@ final class SetupWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
     }
 
     /// Mirrors a hotkey change into the working copy (upstream CSetupDialog mirroring).
-    func mirrorHotkey(_ action: HotkeyAction, rule: ModificationSettings, window identity: WindowIdentity, appName: String) {
+    func mirrorHotkey(_ action: HotkeyAction, from live: Settings, _ reference: RuleReference,
+                      window identity: WindowIdentity, appName: String) {
         let selectedApp = appsTable.selectedRow
         let selectedWindow = windowsTable.selectedRow
-        HotkeyLogic.mirror(action, rule: rule, to: &working, window: identity, appDisplayName: appName)
+        HotkeyLogic.mirror(action, from: live, reference, to: &working, window: identity, appDisplayName: appName)
         appsTable.reloadData()
         if selectedApp >= 0 { appsTable.selectRowIndexes([selectedApp], byExtendingSelection: false) }
         windowsTable.reloadData()

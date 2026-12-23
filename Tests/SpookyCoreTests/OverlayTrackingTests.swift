@@ -77,7 +77,7 @@ import Testing
 @Suite struct CaptureStopReasonTests {
     @Test func onlyTheStreamsOwnUserCodesCountAsTheUser() {
         #expect(CaptureStopReason(NSError(domain: CaptureStopReason.streamErrorDomain, code: -3817)) == .user)
-        #expect(CaptureStopReason(NSError(domain: CaptureStopReason.streamErrorDomain, code: -3801)) == .user)
+        #expect(CaptureStopReason(NSError(domain: CaptureStopReason.streamErrorDomain, code: -3801)) == .failure)
         #expect(CaptureStopReason(NSError(domain: CaptureStopReason.streamErrorDomain, code: -3815)) == .failure)
         #expect(CaptureStopReason(NSError(domain: "other", code: -3817)) == .failure)
         #expect(CaptureStopReason(nil) == .failure)
@@ -106,17 +106,43 @@ import Testing
         var cache = SubroleCache()
         var fetches = 0
         for tick in 0..<600 {
-            _ = cache.subrole(of: 1, pid: 9, now: start.addingTimeInterval(Double(tick) / 10)) { fetches += 1; return [:] }
+            _ = cache.subrole(of: 1, pid: 9, now: start.addingTimeInterval(Double(tick) / 10)) { fetches += 1; return nil }
         }
         #expect(fetches > 5)   // it does keep trying
         #expect(fetches < 25)  // but not 600 times in a minute
     }
 
-    @Test func anAppIsAskedOncePerTick() {
+    /// An app that answers may list a new window seconds after it opened.
+    @Test func aWindowThatIsListedLateIsSeenSoon() {
         var cache = SubroleCache()
         var fetches = 0
-        for window in UInt32(1)...6 { _ = cache.subrole(of: window, pid: 9, now: start) { fetches += 1; return [:] } }
+        var seen: Double?
+        for tick in 0..<100 where seen == nil {
+            let time = Double(tick) / 10
+            if cache.subrole(of: 1, pid: 9, now: start.addingTimeInterval(time), fetch: {
+                fetches += 1
+                return time < 6.3 ? [:] : [1: "AXDialog"]
+            }) != nil { seen = time }
+        }
+        #expect(try! #require(seen) < 6.9)
+        #expect(fetches < 20)
+    }
+
+    @Test(arguments: [true, false]) func anAppIsAskedOncePerTick(answers: Bool) {
+        var cache = SubroleCache()
+        var fetches = 0
+        for window in UInt32(1)...6 {
+            _ = cache.subrole(of: window, pid: 9, now: start) { fetches += 1; return answers ? [:] : nil }
+        }
         #expect(fetches == 1)
+    }
+
+    @Test func anAppThatHungIsAskedNormallyAgain() {
+        var cache = SubroleCache()
+        for _ in 0..<8 { _ = cache.subrole(of: 1, pid: 9, now: start) { nil } }
+        #expect(cache.subrole(of: 1, pid: 9, now: start.addingTimeInterval(5)) { [1: "AXDialog"] } == "AXDialog")
+        // The next window is not held back by the time the app hung.
+        #expect(cache.subrole(of: 2, pid: 9, now: start.addingTimeInterval(5.1)) { [2: "AXDialog"] } == "AXDialog")
     }
 
     @Test func lateAnswerIsPickedUp() {

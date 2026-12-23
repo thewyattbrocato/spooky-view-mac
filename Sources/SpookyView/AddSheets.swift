@@ -217,6 +217,8 @@ final class AddWindowSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate
         guard table.selectedRow >= 0 else { return }
         let row = rows[table.selectedRow]
         kindPopup.selectItem(at: row.type == nil ? 1 : 0)
+        // Picking a window sets both; a typed title would never match as a window type.
+        field.stringValue = ""
         kindChanged()
     }
 

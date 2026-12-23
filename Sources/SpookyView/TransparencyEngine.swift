@@ -26,7 +26,7 @@ struct EngineEnvironment {
     var frontmostPID: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
     var mouseDown: () -> Bool = { (NSEvent.pressedMouseButtons & 1) != 0 }
     var identity: (pid_t) -> AppIdentity? = AppIdentity.of(pid:)
-    var subroles: (pid_t) -> [CGWindowID: String] = AXHelper.subroles(of:)
+    var subroles: (pid_t) -> [CGWindowID: String]? = AXHelper.subroles(of:)
     var makeSession: (WindowEntry) -> OverlaySession = { OverlaySession(targetID: $0.id, pid: $0.pid) }
     /// Answers on the main thread; nil when nothing can be captured now.
     var loadContent: (@escaping @MainActor (CaptureContent?) -> Void) -> Void = { answer in
@@ -34,6 +34,29 @@ struct EngineEnvironment {
             DispatchQueue.main.async { MainActor.assumeIsolated { answer(content) } }
         }
     }
+    var workspaceNotifications = NSWorkspace.shared.notificationCenter
+    var appNotifications = NotificationCenter.default
+    var unlocks: (@escaping @MainActor () -> Void) -> UnlockObserver = { UnlockObserver(onUnlock: $0) }
+}
+
+/// Reports that the screen was unlocked. macOS only tells this with a distributed
+/// notification, and holds those back while an app is not active, which a menu bar app
+/// hardly ever is; hence `deliverImmediately`.
+@MainActor
+final class UnlockObserver: NSObject {
+    private let onUnlock: @MainActor () -> Void
+
+    init(name: String = "com.apple.screenIsUnlocked", onUnlock: @escaping @MainActor () -> Void) {
+        self.onUnlock = onUnlock
+        super.init()
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(unlocked), name: Notification.Name(name), object: nil,
+            suspensionBehavior: .deliverImmediately)
+    }
+
+    func stop() { DistributedNotificationCenter.default().removeObserver(self) }
+
+    @objc private func unlocked() { onUnlock() }
 }
 
 /// Applies the rules to every on-screen window, like upstream's
@@ -51,7 +74,12 @@ final class TransparencyEngine {
     private var contentWanted = false
     private var contentRequestInFlight = false
     private var lastContentRequest = Date.distantPast
+    /// The last answer did not have all overlays and their windows yet, so something is being
+    /// captured that must be left out.
+    private var contentIncomplete = false
+    private var contentRetry = RetryBackoff(first: 0.5, limit: 30)
     private var observers: [NSObjectProtocol] = []
+    private var unlockObserver: UnlockObserver?
 
     /// While paused no new windows are changed and opacity is frozen; existing
     /// overlays keep following their windows unless they were restored.
@@ -74,14 +102,14 @@ final class TransparencyEngine {
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        let center = NSWorkspace.shared.notificationCenter
+        let center = system.workspaceNotifications
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification,
                      NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.tick() }
             })
         }
-        observers.append(NotificationCenter.default.addObserver(
+        observers.append(system.appNotifications.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, !self.sessions.isEmpty else { return }
@@ -90,13 +118,14 @@ final class TransparencyEngine {
                     self.loadContentIfDue()
                 }
             })
-        // Sleep stops the capture; do not sit out the retry delay after waking up.
+        // Sleep and the lock screen stop the capture; do not sit out the retry delay after them.
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
                      NSWorkspace.sessionDidBecomeActiveNotification] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.retryCaptureNow() }
             })
         }
+        unlockObserver = system.unlocks { [weak self] in self?.retryCaptureNow() }
         tick()
     }
 
@@ -104,10 +133,12 @@ final class TransparencyEngine {
         timer?.invalidate()
         timer = nil
         for observer in observers {
-            NSWorkspace.shared.notificationCenter.removeObserver(observer)
-            NotificationCenter.default.removeObserver(observer)
+            system.workspaceNotifications.removeObserver(observer)
+            system.appNotifications.removeObserver(observer)
         }
         observers.removeAll()
+        unlockObserver?.stop()
+        unlockObserver = nil
         restoreAll()
     }
 
@@ -122,6 +153,7 @@ final class TransparencyEngine {
     /// The reason for earlier capture failures may be gone.
     func retryCaptureNow() {
         for session in sessions.values { session.retryCaptureNow() }
+        contentRetry.reset()
     }
 
     /// Re-applies the rules now (after settings change).
@@ -191,9 +223,11 @@ final class TransparencyEngine {
         identities.prune(keeping: pids)
 
         keepOverlaysDirectlyAboveTargets(entries)
-        // New overlays, and overlays whose capture stopped or could not start.
-        if !contentRequestInFlight, sessions.values.contains(where: { $0.wantsCapture(at: now) }) { contentWanted = true }
-        // Last, so that the panels of new overlays are on screen and can be left out of the capture.
+        // New overlays, overlays whose capture stopped or could not start, and overlays that the
+        // system did not list yet: a panel only gets on the screen some time after this tick.
+        if !contentRequestInFlight, sessions.values.contains(where: { $0.wantsCapture(at: now) })
+            || (contentIncomplete && !sessions.isEmpty && contentRetry.isDue(at: now)) { contentWanted = true }
+        // Last, so that the panels of new overlays were at least ordered in.
         loadContentIfDue()
     }
 
@@ -221,6 +255,7 @@ final class TransparencyEngine {
         session.needsContent = { [weak self] in self?.contentWanted = true }
         session.onStoppedByUser = { [weak self] in self?.onStoppedByUser?() }
         sessions[target.id] = session
+        contentRetry.reset()
         return session
     }
 
@@ -252,13 +287,16 @@ final class TransparencyEngine {
         system.loadContent { [weak self] content in
             guard let self else { return }
             self.contentRequestInFlight = false
+            let now = self.system.now()
             if let content {
                 let own = Set(self.sessions.values.map(\.windowNumber))
                 for session in self.sessions.values { session.configureCapture(content: content, ownWindowIDs: own) }
+                self.contentIncomplete = !own.union(self.sessions.keys).allSatisfy(content.hasWindow)
+                if self.contentIncomplete { self.contentRetry.failed(at: now) } else { self.contentRetry.reset() }
             } else {
                 // For example while the screen is locked; the tracking loop asks again later.
-                let now = self.system.now()
                 for session in self.sessions.values { session.captureFailed(at: now) }
+                self.contentRetry.failed(at: now)
             }
         }
     }

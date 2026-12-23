@@ -71,7 +71,7 @@ final class UpdateController {
     private var timer: Timer?
 
     private(set) var available: AvailableUpdate? { didSet { onChange() } }
-    private(set) var isUpdating = false { didSet { onChange() } }
+    var isUpdating = false { didSet { onChange() } }
 
     init(store: KeyValueStore, isDisabled: @escaping () -> Bool, onChange: @escaping () -> Void) {
         let current = SemanticVersion(AppInfo.version)!
