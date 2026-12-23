@@ -46,7 +46,7 @@ More detail, including always-on-top, is in [How it works on a Mac](#how-it-work
 | **Keep working** | Clicks, typing and scrolling still go to the real window. |
 | **Active vs. inactive** | Optionally give inactive windows their own opacity. |
 | **Always on top** | Per app or window: a floating live copy stays above everything. |
-| **Hotkeys** | Off by default; all use Control + Option (see [shortcuts](#keyboard-shortcuts)). |
+| **Hotkeys** | Off by default; all use Control + Option + Command (see [shortcuts](#keyboard-shortcuts)). |
 | **Menu bar only** | A small ghost in the menu bar: Open…, Settings…, Pause, Quit. Optional start at login. |
 | **English and Dutch** | The interface follows your macOS language. |
 | **Open source** | GPL-3.0-or-later; the DMG also contains the complete source. |
