@@ -285,8 +285,8 @@ Do these on the target Mac after installing and granting both permissions:
 10. Settings › **Enable hotkeys**, **OK**; in another app press ⌃⌥⌘T, ⌃⌥⌘↑ and ⌃⌥⌘↓
     and watch the opacity change; with Setup open, the change shows there too.
 11. Menu › **Pause**: the ghost dims, and windows keep their current look but stop
-    following focus changes. With **Restore windows on pause** on, pausing makes
-    every window opaque.
+    following focus changes (a floating copy still makes way for its own window). With
+    **Restore windows on pause** on, pausing makes every window opaque.
 12. Settings › **Start program when this user logs in**, then check System Settings ›
     General › Login Items.
 13. Quit: all windows return to normal and the recording indicator goes away.
