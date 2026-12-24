@@ -25,7 +25,8 @@ final class AddAppSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private var rows: [Row] = []
     private var table: NSTableView!
     private let field = NSTextField()
-    private var chosenName: String?
+    /// The app picked in the list or with Browse…, whose name goes with its identifier only.
+    private var chosen: (id: String, name: String)?
     private let completion: (String, String) -> Void
 
     init(completion: @escaping (_ appID: String, _ displayName: String) -> Void) {
@@ -56,6 +57,8 @@ final class AddAppSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         view.addSubview(UI.label(L10n.string(.appIdentifierLabel), frame: NSRect(x: 20, y: 78, width: 130, height: 18)))
         field.frame = NSRect(x: 150, y: 76, width: 310, height: 22)
         field.placeholderString = "com.example.App"
+        UI.name(table, .runningApps)
+        UI.name(field, .appIdentifierLabel)
         view.addSubview(field)
         view.addSubview(UI.button(L10n.string(.browse), frame: NSRect(x: 16, y: 16, width: 110, height: 32),
                                   target: self, action: #selector(browse)))
@@ -83,8 +86,18 @@ final class AddAppSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate {
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard table.selectedRow >= 0 else { return }
-        field.stringValue = rows[table.selectedRow].id
-        chosenName = rows[table.selectedRow].name
+        choose(id: rows[table.selectedRow].id, name: rows[table.selectedRow].name)
+    }
+
+    func choose(id: String, name: String) {
+        field.stringValue = id
+        chosen = (id, name)
+    }
+
+    /// The name shown for an identifier: a known app's name, else the identifier itself.
+    func displayName(for id: String) -> String {
+        let known = rows.map { (id: $0.id, name: $0.name) } + [chosen].compactMap { $0 }
+        return known.first { $0.id.lowercased() == id.lowercased() }?.name ?? id
     }
 
     @objc private func browse() {
@@ -98,17 +111,16 @@ final class AddAppSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             guard let self, response == .OK, let url = panel.url else { return }
             let bundle = Bundle(url: url)
             let id = bundle?.bundleIdentifier ?? bundle?.executableURL?.lastPathComponent ?? url.deletingPathExtension().lastPathComponent
-            self.field.stringValue = id
-            self.chosenName = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+            let name = FileManager.default.displayName(atPath: url.path)
+            self.choose(id: id, name: name.hasSuffix(".app") ? String(name.dropLast(4)) : name)
         }
     }
 
     @objc private func add() {
         let id = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty else { NSSound.beep(); return }
-        let name = rows.first(where: { $0.id.lowercased() == id.lowercased() })?.name ?? chosenName ?? id
         end()
-        completion(id, name)
+        completion(id, displayName(for: id))
     }
 
     @objc private func cancel() { end() }
@@ -121,21 +133,25 @@ final class AddAppSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate {
 /// "Add window": the app's visible windows (type and title), a match kind and a value.
 @MainActor
 final class AddWindowSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    private struct Row { let type: String?; let title: String }
+    struct Row { let type: String?; let title: String }
     private let sheet: NSWindow
     private var rows: [Row] = []
     private var table: NSTableView!
-    private let kindPopup = NSPopUpButton()
-    private let field = NSTextField()
+    let kindPopup = NSPopUpButton()
+    let field = NSTextField()
     private let completion: (WindowMatchKind, String) -> Void
 
-    init(appID: String, completion: @escaping (WindowMatchKind, String) -> Void) {
+    convenience init(appID: String, completion: @escaping (WindowMatchKind, String) -> Void) {
+        self.init(rows: Self.windows(of: appID), completion: completion)
+    }
+
+    init(rows: [Row], completion: @escaping (WindowMatchKind, String) -> Void) {
         self.completion = completion
         sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 440), styleMask: [.titled],
                          backing: .buffered, defer: false)
         sheet.title = L10n.string(.addWindowTitle)
         super.init()
-        rows = Self.windows(of: appID)
+        self.rows = rows
         build()
     }
 
@@ -169,10 +185,15 @@ final class AddWindowSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate
         view.addSubview(UI.label(L10n.string(.matchLabel), frame: NSRect(x: 20, y: 106, width: 120, height: 18)))
         kindPopup.frame = NSRect(x: 146, y: 100, width: 316, height: 28)
         kindPopup.addItems(withTitles: [L10n.string(.matchWindowType), L10n.string(.matchTitleContains)])
+        kindPopup.target = self
+        kindPopup.action = #selector(kindChanged)
         view.addSubview(kindPopup)
         view.addSubview(UI.label(L10n.string(.valueLabel), frame: NSRect(x: 20, y: 74, width: 120, height: 18)))
         field.frame = NSRect(x: 150, y: 72, width: 310, height: 22)
         field.placeholderString = "AXStandardWindow"
+        UI.name(table, .visibleWindows)
+        UI.name(kindPopup, .matchLabel)
+        UI.name(field, .valueLabel)
         view.addSubview(field)
         view.addSubview(UI.button(L10n.string(.addConfirm), frame: NSRect(x: 240, y: 16, width: 110, height: 32),
                                   target: self, action: #selector(add), isDefault: true))
@@ -195,19 +216,30 @@ final class AddWindowSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard table.selectedRow >= 0 else { return }
         let row = rows[table.selectedRow]
-        if let type = row.type {
-            kindPopup.selectItem(at: 0)
-            field.stringValue = type
-        } else {
-            kindPopup.selectItem(at: 1)
-            field.stringValue = row.title
-        }
+        kindPopup.selectItem(at: row.type == nil ? 1 : 0)
+        // Picking a window sets both; a typed title would never match as a window type.
+        field.stringValue = ""
+        kindChanged()
+    }
+
+    func selectWindow(row: Int) { table.selectRowIndexes([row], byExtendingSelection: false) }
+
+    private var kind: WindowMatchKind { kindPopup.indexOfSelectedItem == 1 ? .titleContains : .windowType }
+
+    /// Offers the picked window's type or title, whichever the rule will match on.
+    /// Text typed by hand is left alone.
+    @objc func kindChanged() {
+        field.placeholderString = kind == .windowType ? "AXStandardWindow" : ""
+        let offered = rows.flatMap { [$0.type ?? "", $0.title] }
+        guard table.selectedRow >= 0, field.stringValue.isEmpty || offered.contains(field.stringValue) else { return }
+        let row = rows[table.selectedRow]
+        field.stringValue = kind == .windowType ? row.type ?? "" : row.title
     }
 
     @objc private func add() {
         let value = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { NSSound.beep(); return }
-        let kind: WindowMatchKind = kindPopup.indexOfSelectedItem == 1 ? .titleContains : .windowType
+        let kind = kind
         sheet.sheetParent?.endSheet(sheet)
         completion(kind, value)
     }

@@ -72,7 +72,7 @@ import Testing
     @Test func defaultKeysAreUniqueAndShown() {
         let codes = HotkeyAction.allCases.map { $0.defaultKey.keyCode }
         #expect(Set(codes).count == HotkeyAction.allCases.count)
-        #expect(HotkeyLogic.shortcutText(.toggleTransparency) == "⌃⌥T")
+        #expect(HotkeyLogic.shortcutText(.toggleTransparency) == "⌃⌥⌘T")
         #expect(HotkeyAction.allCases.map(\.rawValue) == [1, 2, 3, 4, 5, 6, 7])
     }
 }
@@ -141,7 +141,9 @@ import Testing
     }
 
     @Test func worksWithRealUserDefaults() throws {
-        let suite = "SpookyViewTests.\(UUID().uuidString)"
+        // A path as the name keeps the file out of ~/Library/Preferences, where macOS leaves
+        // an empty one behind some seconds after the domain was removed.
+        let suite = FileManager.default.temporaryDirectory.appendingPathComponent("SpookyViewTests-\(UUID().uuidString)").path
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         var s = Settings()
@@ -176,5 +178,99 @@ import Testing
         #expect(Language.preferred(from: []) == .english)
         #expect(L10n.format(.menuQuit, "X", .dutch) == "Stop X")
         #expect(L10n.string(.allOtherApps, .dutch) == "[Alle andere apps]")
+    }
+}
+
+@Suite struct HotkeyMirrorTests {
+    private let window = WindowIdentity(appID: "com.example.editor")
+
+    private func copy(_ rule: ModificationSettings) -> Settings {
+        var settings = Settings()
+        settings.addApp(appID: window.appID)
+        settings.apps[0].settings = rule
+        return settings
+    }
+
+    /// Setup has the box ticked but not applied; the hotkey then turns the live rule on.
+    @Test func togglesTakeTheResultInsteadOfFlippingAgain() {
+        for action in [HotkeyAction.toggleTransparency, .toggleAlwaysOnTop, .toggleSeparateBackground] {
+            for copyIsOn in [true, false] {
+                var live = copy(ModificationSettings(enabled: false, foreground: 100))
+                var working = live
+                if copyIsOn { HotkeyLogic.apply(action, to: &working, window: window) }
+                let reference = HotkeyLogic.apply(action, to: &live, window: window)
+                HotkeyLogic.mirror(action, from: live, reference, to: &working, window: window)
+                #expect(working.apps[0].settings.enabled == live.apps[0].settings.enabled)
+                #expect(working.apps[0].settings.alwaysOnTop == live.apps[0].settings.alwaysOnTop)
+                #expect(working.apps[0].settings.separateBackgroundValue == live.apps[0].settings.separateBackgroundValue)
+            }
+        }
+    }
+
+    @Test func otherUnappliedEditsAreKept() {
+        var live = copy(ModificationSettings(enabled: true, foreground: 200))
+        var working = copy(ModificationSettings(enabled: true, foreground: 40))
+        let reference = HotkeyLogic.apply(.toggleAlwaysOnTop, to: &live, window: window)
+        HotkeyLogic.mirror(.toggleAlwaysOnTop, from: live, reference, to: &working, window: window)
+        #expect(working.apps[0].settings.alwaysOnTop)
+        #expect(working.apps[0].settings.foreground == 40)
+    }
+
+    @Test func equalCopiesStayEqualForEveryAction() {
+        for action in HotkeyAction.allCases {
+            var live = copy(ModificationSettings(enabled: true, foreground: 128))
+            var working = live
+            let reference = HotkeyLogic.apply(action, to: &live, window: window)
+            HotkeyLogic.mirror(action, from: live, reference, to: &working, window: window)
+            #expect(working == live, "\(action)")
+        }
+    }
+
+    /// The rule was removed in Setup and that is not applied yet. The values of a rule for one
+    /// window must not become the rule for all windows of the app.
+    @Test(arguments: [true, false]) func aRemovedWindowRuleComesBackAsAWindowRule(appIsRemoved: Bool) {
+        var live = copy(ModificationSettings(enabled: false, foreground: 255))
+        live.addWindow(appIndex: 0, kind: .titleContains, pattern: "Inbox")
+        live.apps[0].windows[0].settings = ModificationSettings(enabled: true, foreground: 60)
+        var working = live
+        if appIsRemoved { working.removeApp(at: 0) } else { working.removeWindow(appIndex: 0, windowIndex: 0) }
+        let inbox = WindowIdentity(appID: window.appID, title: "Inbox")
+        let reference = HotkeyLogic.apply(.increaseForegroundTransparency, to: &live, window: inbox)
+        HotkeyLogic.mirror(.increaseForegroundTransparency, from: live, reference, to: &working, window: inbox)
+        #expect(working.apps[0].settings == ModificationSettings())
+        #expect(working.apps[0].windows == live.apps[0].windows)
+    }
+
+    /// Setup has another rule for the window than the live settings, which is not applied yet.
+    /// It takes the step from its own value and does not jump to the value of the live rule.
+    @Test(arguments: [true, false]) func anotherWindowRuleTakesItsOwnStep(liveIsWindowRule: Bool) {
+        let inbox = WindowIdentity(appID: window.appID, title: "Inbox")
+        var live = copy(ModificationSettings(enabled: true, foreground: 100))
+        if liveIsWindowRule {
+            live.addWindow(appIndex: 0, kind: .titleContains, pattern: "Inbox")
+            live.apps[0].windows[0].settings = ModificationSettings(enabled: true, foreground: 100)
+        }
+        var working = copy(ModificationSettings(enabled: true, foreground: 100))
+        working.addWindow(appIndex: 0, kind: .titleContains, pattern: "In")
+        working.apps[0].windows[0].settings = ModificationSettings(enabled: false, foreground: 150)
+        var expected = working
+        HotkeyLogic.apply(.increaseForegroundTransparency, to: &expected, window: inbox)
+        let step = HotkeyLogic.apply(.increaseForegroundTransparency, to: &live, window: inbox)
+        HotkeyLogic.mirror(.increaseForegroundTransparency, from: live, step, to: &working, window: inbox)
+        #expect(working == expected)
+        #expect(working.apps[0].windows[0].settings.foreground < 150)
+        #expect(working.apps[0].windows[0].settings.foreground > 100)
+        // A switch does take over what the hotkey did: on is on in both.
+        let toggle = HotkeyLogic.apply(.toggleTransparency, to: &live, window: inbox)
+        HotkeyLogic.mirror(.toggleTransparency, from: live, toggle, to: &working, window: inbox)
+        #expect(working.apps[0].windows[0].settings.enabled == live[toggle].enabled)
+    }
+
+    @Test func aNewAppIsAddedWithTheLiveRule() {
+        var live = Settings()
+        var working = Settings()
+        let reference = HotkeyLogic.apply(.toggleTransparency, to: &live, window: window, appDisplayName: "Editor")
+        HotkeyLogic.mirror(.toggleTransparency, from: live, reference, to: &working, window: window, appDisplayName: "Editor")
+        #expect(working == live)
     }
 }

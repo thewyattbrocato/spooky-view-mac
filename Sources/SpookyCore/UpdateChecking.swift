@@ -150,9 +150,11 @@ public final class UpdateCoordinator {
 
     /// The background check. Returns nil when the setting is off or a check is not due yet.
     public func runScheduledCheck(disabled: Bool) async -> ScheduledCheckResult? {
-        var current = state.load()
-        guard UpdateSchedule.isDue(lastCheck: current.lastCheck, now: now(), disabled: disabled) else { return nil }
+        guard UpdateSchedule.isDue(lastCheck: state.load().lastCheck, now: now(), disabled: disabled) else { return nil }
         let outcome = await checker.check()
+        // Read after the request: "Check for Updates…" may have finished in the meantime,
+        // and its result (including "already announced") must not be overwritten.
+        var current = state.load()
         // A failed connection is retried at the next tick; every other answer counts as a check.
         if outcome != .failed(.offline) {
             current.lastCheck = now()

@@ -102,6 +102,21 @@ public enum InstallError: Error, Equatable {
     case mountFailed(String)
     case copyFailed(String)
     case swapFailed(String)
+
+    /// What went wrong, in words for the person using the app.
+    public func explanation(_ language: Language? = nil) -> String {
+        func text(_ key: L10nKey) -> String { L10n.string(key, language ?? L10n.language) }
+        switch self {
+        case .notWritable: return text(.updateDetailNotWritable)
+        case .appNotInImage, .wrongBundle: return text(.updateDetailWrongApp)
+        case .mountFailed(let reason): return Self.join(text(.updateDetailMountFailed), reason)
+        case .copyFailed(let reason), .swapFailed(let reason): return Self.join(text(.updateDetailReplaceFailed), reason)
+        }
+    }
+
+    private static func join(_ text: String, _ reason: String) -> String {
+        reason.isEmpty ? text : text + " (" + reason + ")"
+    }
 }
 
 /// Where the staged copy and the rollback copy live: next to the app, so they are on the

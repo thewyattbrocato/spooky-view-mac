@@ -90,10 +90,13 @@ struct AppIdentity {
 @MainActor
 final class AppIdentityCache {
     private var cache: [pid_t: AppIdentity] = [:]
+    private let find: (pid_t) -> AppIdentity?
+
+    init(find: @escaping (pid_t) -> AppIdentity? = AppIdentity.of(pid:)) { self.find = find }
 
     func identity(for pid: pid_t) -> AppIdentity? {
         if let hit = cache[pid] { return hit }
-        guard let identity = AppIdentity.of(pid: pid) else { return nil }
+        guard let identity = find(pid) else { return nil }
         cache[pid] = identity
         return identity
     }
@@ -112,6 +115,12 @@ private func _AXUIElementGetWindow(_ element: AXUIElement, _ windowID: UnsafeMut
 
 enum AXHelper {
     static var isTrusted: Bool { AXIsProcessTrusted() }
+
+    /// A timeout set on one element does not carry over to the elements read from it, and
+    /// the default is several seconds. The system-wide element sets it for all of them.
+    static func limitWaiting() {
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.5)
+    }
 
     static func appElement(_ pid: pid_t) -> AXUIElement {
         let element = AXUIElementCreateApplication(pid)
@@ -158,10 +167,14 @@ enum AXHelper {
         windows(of: pid).first { self.windowID($0) == windowID }
     }
 
-    /// Subroles of all AX windows of a process, keyed by window id.
-    static func subroles(of pid: pid_t) -> [CGWindowID: String] {
+    /// Subroles of all AX windows of a process, keyed by window id; nil when it does not answer.
+    static func subroles(of pid: pid_t) -> [CGWindowID: String]? {
+        guard isTrusted else { return [:] }
+        var value: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(appElement(pid), kAXWindowsAttribute as CFString, &value)
+        if error == .cannotComplete { return nil }
         var result: [CGWindowID: String] = [:]
-        for window in windows(of: pid) {
+        for window in value as? [AXUIElement] ?? [] {
             if let id = windowID(window), let subrole = subrole(window) {
                 result[id] = subrole
             }

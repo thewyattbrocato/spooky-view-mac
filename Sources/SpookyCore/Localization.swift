@@ -62,8 +62,9 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case updateUpToDateTitle, updateUpToDateText, updateCheckFailed, updateChecksumFailed
     case updateFailedTitle, updateFailedText, updateOpenReleasePage, updateShowDownload
     case updateRelaunchFailedTitle, updateRelaunchFailedText
+    case updateDetailNotWritable, updateDetailWrongApp, updateDetailMountFailed, updateDetailReplaceFailed
     // Errors
-    case errorTitle, errorSaveSettings, errorCorruptSettings, errorLoginItem
+    case errorTitle, errorSaveSettings, errorCorruptSettings, errorLoginItem, errorLoginItemApproval
 }
 
 public enum L10n {
@@ -202,6 +203,10 @@ public enum L10n {
         .updateFailedText: "Nothing was changed. Download the update from the release page and drag the new app into Applications. Details: %@",
         .updateRelaunchFailedTitle: "Updated to version %@",
         .updateRelaunchFailedText: "The new version is installed, but it could not be reopened automatically. Quit and reopen Spooky View to finish.",
+        .updateDetailNotWritable: "The folder that holds this app cannot be changed.",
+        .updateDetailWrongApp: "The disk image does not contain the expected app.",
+        .updateDetailMountFailed: "The disk image could not be opened.",
+        .updateDetailReplaceFailed: "The new app could not be put in place.",
         .updateOpenReleasePage: "Open Release Page",
         .updateShowDownload: "Show Download",
 
@@ -209,6 +214,7 @@ public enum L10n {
         .errorSaveSettings: "Could not save settings. Modifications are not stored.",
         .errorCorruptSettings: "The stored settings could not be read. Default settings are used.",
         .errorLoginItem: "Could not change the login item: %@",
+        .errorLoginItemApproval: "Opening %@ at login is switched off in macOS. Switch it on in System Settings › General › Login Items.",
     ]
 
     static let dutch: [L10nKey: String] = [
@@ -323,6 +329,10 @@ public enum L10n {
         .updateFailedText: "Er is niets gewijzigd. Download de update van de releasepagina en sleep de nieuwe app naar Programma’s. Details: %@",
         .updateRelaunchFailedTitle: "Bijgewerkt naar versie %@",
         .updateRelaunchFailedText: "De nieuwe versie is geïnstalleerd, maar kon niet automatisch opnieuw worden geopend. Sluit Spooky View af en open het opnieuw om af te ronden.",
+        .updateDetailNotWritable: "De map met deze app kan niet worden gewijzigd.",
+        .updateDetailWrongApp: "De schijfkopie bevat niet de verwachte app.",
+        .updateDetailMountFailed: "De schijfkopie kon niet worden geopend.",
+        .updateDetailReplaceFailed: "De nieuwe app kon niet op zijn plaats worden gezet.",
         .updateOpenReleasePage: "Releasepagina openen",
         .updateShowDownload: "Download tonen",
 
@@ -330,5 +340,6 @@ public enum L10n {
         .errorSaveSettings: "Kon instellingen niet opslaan. Wijzigingen zijn niet opgeslagen.",
         .errorCorruptSettings: "De opgeslagen instellingen konden niet worden gelezen. Standaardinstellingen worden gebruikt.",
         .errorLoginItem: "Kon het inloggen-onderdeel niet aanpassen: %@",
+        .errorLoginItemApproval: "Het openen van %@ bij het inloggen is uitgeschakeld in macOS. Schakel het in bij Systeeminstellingen › Algemeen › Inloggen.",
     ]
 }

@@ -66,8 +66,9 @@ final class SetupWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
                                           showHeader: false, owner: self)
         appsTable = apps
         view.addSubview(appsScroll)
-        view.addSubview(UI.button(L10n.string(.add), frame: NSRect(x: 16, y: 60, width: 115, height: 32),
-                                  target: self, action: #selector(addApp)))
+        let appAddButton = UI.button(L10n.string(.add), frame: NSRect(x: 16, y: 60, width: 115, height: 32),
+                                     target: self, action: #selector(addApp))
+        view.addSubview(appAddButton)
         appRemoveButton = UI.button(L10n.string(.remove), frame: NSRect(x: 129, y: 60, width: 115, height: 32),
                                     target: self, action: #selector(removeApp))
         view.addSubview(appRemoveButton)
@@ -84,6 +85,13 @@ final class SetupWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
                                        target: self, action: #selector(removeWindow))
         view.addSubview(windowAddButton)
         view.addSubview(windowRemoveButton)
+
+        UI.name(appsTable, .setupApps)
+        UI.name(appAddButton, .add, .setupApps)
+        UI.name(appRemoveButton, .remove, .setupApps)
+        UI.name(windowsTable, .setupWindows)
+        UI.name(windowAddButton, .add, .setupWindows)
+        UI.name(windowRemoveButton, .remove, .setupWindows)
 
         // Detail panel
         enabledBox = UI.checkbox(L10n.string(.enableTransparency), frame: NSRect(x: 506, y: 444, width: 270, height: 22),
@@ -115,6 +123,8 @@ final class SetupWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
         let bgLeft = UI.label(L10n.string(.transparent), frame: NSRect(x: 8, y: 36, width: 110, height: 16), size: NSFont.smallSystemFontSize, secondary: true)
         let bgRight = UI.label(L10n.string(.opaque), frame: NSRect(x: 142, y: 36, width: 110, height: 16), size: NSFont.smallSystemFontSize, secondary: true)
         bgRight.alignment = .right
+        UI.name(foregroundSlider, .activeWindow)
+        UI.name(backgroundSlider, .inactiveWindows)
         for v in [fgTitle, foregroundValue!, foregroundSlider!, fgLeft, fgRight, separateBox!, bgTitle, backgroundValue!,
                   backgroundSlider!, bgLeft, bgRight] as [NSView] {
             inner.addSubview(v)
@@ -152,10 +162,11 @@ final class SetupWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
     }
 
     /// Mirrors a hotkey change into the working copy (upstream CSetupDialog mirroring).
-    func mirrorHotkey(_ action: HotkeyAction, window identity: WindowIdentity, appName: String) {
+    func mirrorHotkey(_ action: HotkeyAction, from live: Settings, _ reference: RuleReference,
+                      window identity: WindowIdentity, appName: String) {
         let selectedApp = appsTable.selectedRow
         let selectedWindow = windowsTable.selectedRow
-        HotkeyLogic.apply(action, to: &working, window: identity, appDisplayName: appName)
+        HotkeyLogic.mirror(action, from: live, reference, to: &working, window: identity, appDisplayName: appName)
         appsTable.reloadData()
         if selectedApp >= 0 { appsTable.selectRowIndexes([selectedApp], byExtendingSelection: false) }
         windowsTable.reloadData()
@@ -300,7 +311,11 @@ final class SetupWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
         guard let index = selectedAppIndex else { return }
         working.removeApp(at: index)
         appsTable.reloadData()
+        // Reloading drops the selection. The next app takes over the row, or the one before it
+        // when the last was removed; row 0 is always there.
+        appsTable.selectRowIndexes([min(index + 1, working.apps.count)], byExtendingSelection: false)
         windowsTable.reloadData()
+        if selectedAppIndex != nil { windowsTable.selectRowIndexes([0], byExtendingSelection: false) }
         refreshDetail()
     }
 

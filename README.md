@@ -46,7 +46,7 @@ More detail, including always-on-top, is in [How it works on a Mac](#how-it-work
 | **Keep working** | Clicks, typing and scrolling still go to the real window. |
 | **Active vs. inactive** | Optionally give inactive windows their own opacity. |
 | **Always on top** | Per app or window: a floating live copy stays above everything. |
-| **Hotkeys** | Off by default; all use Control + Option (see [shortcuts](#keyboard-shortcuts)). |
+| **Hotkeys** | Off by default; all use Control + Option + Command (see [shortcuts](#keyboard-shortcuts)). |
 | **Menu bar only** | A small ghost in the menu bar: Open…, Settings…, Pause, Quit. Optional start at login. |
 | **English and Dutch** | The interface follows your macOS language. |
 | **Open source** | GPL-3.0-or-later; the DMG also contains the complete source. |
@@ -161,20 +161,24 @@ How the install swap is tested by hand: [docs/update-test-plan.md](docs/update-t
 
 ## Keyboard shortcuts
 
-Hotkeys are off by default: turn them on in Settings › **Enable hotkeys**. All use **Control + Option**.
+Hotkeys are off by default: turn them on in Settings › **Enable hotkeys**. All use **Control + Option + Command**.
 
 | Shortcut | Action |
 |---|---|
-| ⌃⌥T | Enable or disable transparency |
-| ⌃⌥↑ / ⌃⌥↓ | Increase / reduce transparency (active window) |
-| ⌃⌥← / ⌃⌥→ | Increase / reduce transparency (inactive windows) |
-| ⌃⌥B | Enable or disable the separate inactive value |
-| ⌃⌥= | Enable or disable always on top |
+| ⌃⌥⌘T | Enable or disable transparency |
+| ⌃⌥⌘↑ / ⌃⌥⌘↓ | Increase / reduce transparency (active window) |
+| ⌃⌥⌘V / ⌃⌥⌘N | Increase / reduce transparency (inactive windows) |
+| ⌃⌥⌘B | Enable or disable the separate inactive value |
+| ⌃⌥⌘= | Enable or disable always on top |
+
+V and N are the keys to the left and right of B. Version 1.1.0 and earlier used Control + Option
+only, with ← and → for inactive windows. All of those are also default shortcuts of the window
+manager Rectangle, so they changed.
 
 ## FAQ
 
 **Why does macOS show the screen recording indicator?**
-To see what is behind a window, the app captures the screen with Apple's ScreenCaptureKit. macOS shows its recording indicator in the menu bar while any window is transparent, and may ask now and then whether the app may keep recording. The capture is only used to draw the overlay, and the source code is here for you to check.
+To see what is behind a window, the app captures the screen with Apple's ScreenCaptureKit. macOS shows its recording indicator in the menu bar while any window is transparent, and may ask now and then whether the app may keep recording. The capture is only used to draw the overlay, and the source code is here for you to check. If you stop the recording from that indicator, the app pauses and returns every window to normal; choose **Pause** in the menu again to continue.
 
 **macOS says it cannot check the app for malware. What do I do?**
 The app is free and not notarized by Apple (notarization needs a paid Apple Developer membership), so macOS cannot check it. Either open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**, or, after copying the app to Applications, run `xattr -dr com.apple.quarantine /Applications/SpookyView.app` in Terminal and open the app again.
@@ -225,7 +229,7 @@ order (up to 0.1 s).
 | Rules per exe, per window class, and "[All other apps]" | Rules per app (bundle identifier), per window, and "[All other apps]". A window rule matches the window **type** (Accessibility subrole, such as `AXStandardWindow` or `AXDialog`) or a **title** substring. Title rules are checked first, then type rules, then the app rule, then the global rule |
 | Opacity for the active window, optional separate value for inactive windows, 10–100 % (0 % with "Allow full transparency") | Same |
 | Always on top (per app or window, never global) | Same rule; shown as a floating live copy (see above) |
-| Pause; "Restore windows on pause" | Same. Without "restore", existing overlays keep following their windows but are frozen |
+| Pause; "Restore windows on pause" | Same. Without "restore", existing overlays keep following their windows but are frozen; a floating copy still makes way when you switch to its window |
 | Start at login (Run key) | SMAppService (System Settings › General › Login Items) |
 | Update check against the author's server | Checks this project's public GitHub releases and can install the update in one click (see Updates) |
 | Registry | UserDefaults (`~/Library/Preferences/<bundle id>.plist`, one JSON document) |
@@ -233,17 +237,17 @@ order (up to 0.1 s).
 Hotkeys are off by default (Settings › Enable hotkeys). They act on the active
 window's rule: its window rule, else its app rule. If the app has no rule, one is
 created at 50 %. MacBooks have no Insert, Home, End or Page keys, so the keys moved;
-all use **Control + Option**:
+all use **Control + Option + Command**, which does not clash with the defaults of Rectangle:
 
 | Upstream | Mac | Action |
 |---|---|---|
-| Ctrl+Shift+Insert | ⌃⌥T | Enable or disable transparency |
-| Ctrl+Shift+Page Up | ⌃⌥↑ | Increase transparency (active window) |
-| Ctrl+Shift+Page Down | ⌃⌥↓ | Reduce transparency (active window) |
-| Ctrl+Shift+Delete | ⌃⌥B | Enable or disable the separate inactive value |
-| Ctrl+Shift+Home | ⌃⌥← | Increase transparency (inactive windows) |
-| Ctrl+Shift+End | ⌃⌥→ | Reduce transparency (inactive windows) |
-| Ctrl+Shift+= | ⌃⌥= | Enable or disable always on top |
+| Ctrl+Shift+Insert | ⌃⌥⌘T | Enable or disable transparency |
+| Ctrl+Shift+Page Up | ⌃⌥⌘↑ | Increase transparency (active window) |
+| Ctrl+Shift+Page Down | ⌃⌥⌘↓ | Reduce transparency (active window) |
+| Ctrl+Shift+Delete | ⌃⌥⌘B | Enable or disable the separate inactive value |
+| Ctrl+Shift+Home | ⌃⌥⌘V | Increase transparency (inactive windows) |
+| Ctrl+Shift+End | ⌃⌥⌘N | Reduce transparency (inactive windows) |
+| Ctrl+Shift+= | ⌃⌥⌘= | Enable or disable always on top |
 
 ## Permissions
 
@@ -278,11 +282,11 @@ Do these on the target Mac after installing and granting both permissions:
    or switch to **Title contains**, **Add**, and give it a different opacity.
 9. Tick **Always on top** for an app, **Apply**, then click another app's window
    over it: a floating copy stays on top, and clicking it brings the real window forward.
-10. Settings › **Enable hotkeys**, **OK**; in another app press ⌃⌥T, ⌃⌥↑ and ⌃⌥↓
+10. Settings › **Enable hotkeys**, **OK**; in another app press ⌃⌥⌘T, ⌃⌥⌘↑ and ⌃⌥⌘↓
     and watch the opacity change; with Setup open, the change shows there too.
 11. Menu › **Pause**: the ghost dims, and windows keep their current look but stop
-    following focus changes. With **Restore windows on pause** on, pausing makes
-    every window opaque.
+    following focus changes (a floating copy still makes way for its own window). With
+    **Restore windows on pause** on, pausing makes every window opaque.
 12. Settings › **Start program when this user logs in**, then check System Settings ›
     General › Login Items.
 13. Quit: all windows return to normal and the recording indicator goes away.
@@ -296,7 +300,7 @@ Needs only the Command Line Tools (Swift 6) on macOS 14 or later; Xcode is not n
 ```sh
 scripts/build.sh          # tests, universal app, icons, ad-hoc signature, DMG
 scripts/test.sh           # unit tests only
-ARCHS=arm64 SKIP_TESTS=1 scripts/build.sh   # quicker local build
+ARCHS=arm64 SKIP_TESTS=1 scripts/build.sh   # quicker local build; fails if a named architecture does
 ```
 
 Output: `build/SpookyView.app` and `build/SpookyView-<version>.dmg`. The app name and
@@ -310,13 +314,16 @@ this without needing Screen Recording, never saves settings, and quits.
 
 ## What has been verified, and what has not
 
-Verified on the build Mac (macOS 26.7.3, Apple silicon, without Screen Recording permission):
+Verified on a build Mac (Apple silicon, macOS 26.7.3 and 27.2):
 
 - The unit and property tests pass. They cover rule matching (including the
   compiled fast path against a reference matcher), opacity and slider math, the hotkey
   steps, settings persistence (including old or corrupt data), the update logic (version
-  comparison, release parsing, the request, the daily schedule, checksums and the install
-  swap against fake disk and file system) and that every English and Dutch string exists.
+  comparison, release parsing, the request, the daily schedule, checksums and a complete
+  install from a real disk image, with the download answered by the test), the overlay
+  engine with pretend displays (following, dragging, pausing, always on top, and capture
+  that fails, is locked out or is stopped by the user), the app's own windows and overlay
+  panels (built, but not shown), and that every English and Dutch string exists.
 - `scripts/build.sh` produces a universal (arm64 + x86_64) app and a DMG. `codesign --verify --strict` passes.
 - The app launches and adds one menu bar item. On macOS 26 the item is hosted by
   Control Center: its window appears when the app starts and disappears when it quits.
@@ -324,13 +331,26 @@ Verified on the build Mac (macOS 26.7.3, Apple silicon, without Screen Recording
 - The `--self-test` run shows the menu, the Setup, Settings, Welcome, Add app and Add
   window windows, and the About credits, in English and Dutch.
 
-Not verified, because Screen Recording cannot be granted from the build session:
+**The changes to the overlay code since version 1.1.0 have not been checked on a real
+screen.** They are only covered by the tests above, with pretend displays and captures.
+These were measured on a real screen with the code of version 1.1.0 (macOS 27.2, one
+display), and not repeated since:
 
-- The overlay itself: how it looks, input pass-through, lining up during drags and
-  focus changes, always on top, CPU use, and behaviour with Spaces, full-screen apps
-  and Mission Control.
-- The hotkeys acting on real windows, the launch-at-login toggle, and the real update
-  (download, mount, swap and relaunch; see [docs/update-test-plan.md](docs/update-test-plan.md)).
+- A window at 50 % shows the right blend of itself and what is behind it, the overlay
+  follows the window when it moves, disappears during a drag and is back in line after it,
+  and a click reaches the window below it. Overlays of other apps keep following while one
+  app hangs. The hotkey for transparency (⌃⌥T then) turns the effect on and off.
+- The colours in the floating "always on top" copy were slightly off on a display with a
+  wide colour range: pure red showed as (234, 51, 35). This is a known fault.
+
+Not verified:
+
+- Behaviour with Spaces, full-screen apps, Mission Control, more than one display and the
+  lock screen, and CPU use with several transparent windows. What is captured on several
+  displays, and starting again after unlocking, is tested with pretend displays only.
+- The new default hotkeys (⌃⌥⌘) on real windows and next to Rectangle, the launch-at-login
+  toggle, and a real update of the installed app from GitHub, including its relaunch
+  (see [docs/update-test-plan.md](docs/update-test-plan.md)).
 
 Run the manual checklist above to check these.
 
@@ -340,6 +360,7 @@ Run the manual checklist above to check these.
 Sources/SpookyCore/    rules (with compiled lookup), opacity math, hotkey actions, settings store, update check and install logic, en/nl text (tested)
 Sources/SpookyView/    AppKit app: menu bar, windows, overlay engine, capture, hotkeys, self-update
 Tests/SpookyCoreTests/ unit and property tests (swift-testing)
+Tests/SpookyViewTests/ tests of the app's windows and overlay panels
 Benchmarks/            SpookyBench, a rule-matching benchmark executable
 Assets/                original Spooky View icon (.ico) and logo (.svg)
 scripts/               build.sh, test.sh, make-icons.swift, update-cask.sh

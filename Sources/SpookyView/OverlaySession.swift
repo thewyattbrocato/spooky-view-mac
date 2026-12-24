@@ -25,7 +25,7 @@ enum ScreenGeometry {
         CGDisplayBounds(CGMainDisplayID()).height
     }
 
-    static func appKitRect(fromWindowServer rect: CGRect) -> NSRect {
+    static func appKitRect(fromWindowServer rect: CGRect, primaryHeight: CGFloat = primaryHeight) -> NSRect {
         NSRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
     }
 
@@ -33,28 +33,35 @@ enum ScreenGeometry {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
 
-    /// The display that shows most of a window (window-server coordinates).
-    static func bestDisplay(for rect: CGRect) -> (id: CGDirectDisplayID, bounds: CGRect, scale: CGFloat)? {
-        var best: (CGDirectDisplayID, CGRect, CGFloat)?
-        var bestArea: CGFloat = 0
-        for screen in NSScreen.screens {
-            guard let id = displayID(of: screen) else { continue }
-            let bounds = CGDisplayBounds(id)
-            let overlap = bounds.intersection(rect)
-            let area = overlap.isNull ? 0 : overlap.width * overlap.height
-            if area > bestArea {
-                bestArea = area
-                best = (id, bounds, screen.backingScaleFactor)
-            }
+    typealias Display = (id: CGDirectDisplayID, bounds: CGRect, scale: CGFloat)
+
+    static func displays() -> [Display] {
+        NSScreen.screens.compactMap { screen in
+            displayID(of: screen).map { (id: $0, bounds: CGDisplayBounds($0), scale: screen.backingScaleFactor) }
         }
-        return best.map { (id: $0.0, bounds: $0.1, scale: $0.2) }
+    }
+
+    /// The display that shows most of a window (window-server coordinates); nil when none does.
+    static func bestDisplay(for rect: CGRect, among displays: [Display] = displays()) -> Display? {
+        func area(_ display: Display) -> CGFloat {
+            let overlap = display.bounds.intersection(rect)
+            return overlap.isNull ? 0 : overlap.width * overlap.height
+        }
+        return displays.max { area($0) < area($1) }.flatMap { area($0) > 0 ? $0 : nil }
     }
 }
 
 /// Borderless panel that never takes focus.
-final class OverlayPanel: NSPanel {
+class OverlayPanel: NSPanel {
+    convenience init() {
+        self.init(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    }
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+    /// AppKit moves windows down to keep them clear of the menu bar. An overlay must stay
+    /// exactly on its window, also when that is full screen or was pushed up off the screen.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 /// Content view that reports clicks (used while showing an always-on-top copy).
@@ -78,32 +85,47 @@ final class OverlaySession {
     let targetID: CGWindowID
     let pid: pid_t
     private(set) var frame: CGRect = .zero
-    private(set) var alpha: UInt8 = 255
+    /// What the window's rule asks for.
+    private(set) var effect = WindowEffect(alpha: 255, alwaysOnTop: false)
+    private var alpha: UInt8 { effect.alpha }
+    /// Showing the floating copy (always on top, and the window is not active).
     private(set) var pinned = false
     private(set) var dragSuspended = false
 
     let panel: OverlayPanel
     private let contentView = OverlayContentView()
-    private let backgroundLayer = CALayer()
-    private let windowLayer = CALayer()
-    private var backgroundStream: CaptureStream?
-    private var windowStream: CaptureStream?
-    private var display: (id: CGDirectDisplayID, bounds: CGRect, scale: CGFloat)?
-    private var content: SCShareableContent?
-    private var ownWindowIDs: Set<CGWindowID> = []
+    let backgroundLayer = CALayer()
+    let windowLayer = CALayer()
+    private var backgroundStream: WindowCapturing?
+    private var windowStream: WindowCapturing?
+    private var display: ScreenGeometry.Display?
+    private var content: CaptureContent?
+    /// One per stream: frames of the background must not hide that the window capture fails.
+    private var backgroundRetry = RetryBackoff(first: 0.5, limit: 10)
+    private var windowRetry = RetryBackoff(first: 0.5, limit: 10)
     private static let framesPerSecond = 30
 
-    /// Called when capture needs fresh shareable content (new display, new mode, errors).
+    /// Called when capture needs fresh shareable content (new display, new mode).
     var needsContent: (() -> Void)?
+    /// Called when the person stopped the recording from the macOS menu bar.
+    var onStoppedByUser: (() -> Void)?
+
+    typealias MakeCapture = (_ onFrame: @escaping @MainActor (IOSurface) -> Void,
+                             _ onStop: @escaping @MainActor (Error?) -> Void) -> WindowCapturing
+
+    /// The system around the overlay; replaced in tests.
+    var makeCapture: MakeCapture = { CaptureStream(onFrame: $0, onStop: $1) }
+    var now: () -> Date = Date.init
+    var findDisplay: (CGRect) -> ScreenGeometry.Display? = { ScreenGeometry.bestDisplay(for: $0) }
+    var primaryHeight: () -> CGFloat = { ScreenGeometry.primaryHeight }
 
     var windowNumber: CGWindowID { CGWindowID(max(panel.windowNumber, 0)) }
 
-    init(targetID: CGWindowID, pid: pid_t) {
+    init(targetID: CGWindowID, pid: pid_t, panel: OverlayPanel? = nil) {
         self.targetID = targetID
         self.pid = pid
-        panel = OverlayPanel(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
-                             styleMask: [.borderless, .nonactivatingPanel],
-                             backing: .buffered, defer: false)
+        let panel = panel ?? OverlayPanel()
+        self.panel = panel
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -134,11 +156,11 @@ final class OverlaySession {
 
     // MARK: Updates from the tracking loop
 
-    func apply(frame newFrame: CGRect, alpha newAlpha: UInt8, pinned newPinned: Bool) {
+    func apply(frame newFrame: CGRect, effect newEffect: WindowEffect, pinned newPinned: Bool) {
         let frameChanged = newFrame != frame
         let modeChanged = newPinned != pinned
         frame = newFrame
-        alpha = newAlpha
+        effect = newEffect
         pinned = newPinned
         if frameChanged { layoutForFrame() }
         if modeChanged { applyMode() }
@@ -173,9 +195,13 @@ final class OverlaySession {
 
     // MARK: Layout
 
+    /// A display was added, removed, moved or changed its resolution: the window can
+    /// keep its frame while everything that is computed from the displays changes.
+    func screensChanged() { layoutForFrame() }
+
     private func layoutForFrame() {
-        panel.setFrame(ScreenGeometry.appKitRect(fromWindowServer: frame), display: false)
-        let newDisplay = ScreenGeometry.bestDisplay(for: frame)
+        panel.setFrame(ScreenGeometry.appKitRect(fromWindowServer: frame, primaryHeight: primaryHeight()), display: false)
+        let newDisplay = findDisplay(frame)
         let displayChanged = newDisplay?.id != display?.id
         display = newDisplay
         CATransaction.begin()
@@ -224,12 +250,15 @@ final class OverlaySession {
     private func applyMode() {
         if pinned {
             panel.level = .floating
-            panel.ignoresMouseEvents = false
             windowLayer.isHidden = false
-            startWindowStreamIfPossible()
+            // Start at once from the content seen last, if the window is in it.
+            if let content, content.hasWindow(targetID) {
+                startWindowStream(content: content)
+            } else {
+                needsContent?()
+            }
         } else {
             panel.level = .normal
-            panel.ignoresMouseEvents = true
             windowLayer.isHidden = true
             windowLayer.contents = nil
             windowStream?.stop()
@@ -239,7 +268,11 @@ final class OverlaySession {
     }
 
     private func applyOpacity() {
-        if dragSuspended {
+        // Without a picture of the window the copy would hide it behind the background and
+        // still take its clicks: show nothing until there is one.
+        let showsCopy = pinned && windowLayer.contents != nil
+        if panel.ignoresMouseEvents == showsCopy { panel.ignoresMouseEvents = !showsCopy }
+        if dragSuspended || (pinned && !showsCopy) {
             panel.alphaValue = 0
             return
         }
@@ -253,48 +286,90 @@ final class OverlaySession {
 
     // MARK: Capture
 
+    /// A stream is missing and it is time to try (again) to start it.
+    func wantsCapture(at now: Date) -> Bool {
+        (backgroundStream == nil && backgroundRetry.isDue(at: now))
+            || (pinned && windowStream == nil && windowRetry.isDue(at: now))
+    }
+
+    /// Nothing could be captured; `wantsCapture` asks again later, less and less often.
+    func captureFailed(at now: Date) {
+        if backgroundStream == nil { backgroundRetry.failed(at: now) }
+        if pinned && windowStream == nil { windowRetry.failed(at: now) }
+    }
+
+    /// The reason for earlier failures may be gone (for example after waking up).
+    func retryCaptureNow() {
+        backgroundRetry.reset()
+        windowRetry.reset()
+    }
+
+    /// A frame arrived, so capturing works.
+    func received(_ surface: IOSurface, background: Bool) {
+        if background {
+            backgroundLayer.contents = surface
+            backgroundRetry.reset()
+        } else {
+            let isFirst = windowLayer.contents == nil
+            windowLayer.contents = surface
+            windowRetry.reset()
+            if isFirst { applyOpacity() }
+        }
+    }
+
     /// (Re)starts capture with fresh shareable content. `ownWindowIDs` are all
-    /// overlay panels, which must never appear in any capture.
-    func configureCapture(content: SCShareableContent, ownWindowIDs: Set<CGWindowID>) {
+    /// overlay panels, which must never appear in any capture. Returns false when the
+    /// window's display is not in the content (yet).
+    @discardableResult
+    func configureCapture(content: CaptureContent, ownWindowIDs: Set<CGWindowID>) -> Bool {
         self.content = content
-        self.ownWindowIDs = ownWindowIDs
-        guard let display, let scDisplay = content.displays.first(where: { $0.displayID == display.id }) else { return }
-        let excluded = content.windows.filter { $0.windowID == targetID || ownWindowIDs.contains($0.windowID) }
-        let filter = SCContentFilter(display: scDisplay, excludingWindows: excluded)
+        guard let display else {
+            captureFailed(at: now())
+            return true  // `needsContent` follows when it is on a display again
+        }
+        guard let filter = content.displayFilter(display.id, excluding: ownWindowIDs.union([targetID])) else {
+            captureFailed(at: now())
+            return false
+        }
         if let stream = backgroundStream {
             stream.update(filter: filter)
             stream.update(configuration: backgroundConfiguration())
         } else {
-            let stream = CaptureStream(
-                onFrame: { [weak self] surface in self?.backgroundLayer.contents = surface },
-                onStop: { [weak self] _ in self?.captureStopped(background: true) })
+            let stream = makeCapture(
+                { [weak self] surface in self?.received(surface, background: true) },
+                { [weak self] error in self?.captureStopped(background: true, error: error) })
             backgroundStream = stream
             stream.start(filter: filter, configuration: backgroundConfiguration())
         }
-        if pinned { startWindowStreamIfPossible() }
+        windowStream?.update(configuration: windowConfiguration())
+        if pinned { startWindowStream(content: content) }
+        return true
     }
 
-    private func startWindowStreamIfPossible() {
+    private func startWindowStream(content: CaptureContent) {
         guard windowStream == nil else { return }
-        guard let content, let window = content.windows.first(where: { $0.windowID == targetID }) else {
-            needsContent?()
+        guard let filter = content.windowFilter(targetID) else {
+            windowRetry.failed(at: now())
             return
         }
-        let stream = CaptureStream(
-            onFrame: { [weak self] surface in self?.windowLayer.contents = surface },
-            onStop: { [weak self] _ in self?.captureStopped(background: false) })
+        let stream = makeCapture(
+            { [weak self] surface in self?.received(surface, background: false) },
+            { [weak self] error in self?.captureStopped(background: false, error: error) })
         windowStream = stream
-        stream.start(filter: SCContentFilter(desktopIndependentWindow: window), configuration: windowConfiguration())
+        stream.start(filter: filter, configuration: windowConfiguration())
     }
 
-    private func captureStopped(background: Bool) {
+    private func captureStopped(background: Bool, error: Error?) {
         if background {
             backgroundStream = nil
             backgroundLayer.contents = nil
+            backgroundRetry.failed(at: now())
         } else {
             windowStream = nil
             windowLayer.contents = nil
+            windowRetry.failed(at: now())
+            applyOpacity()
         }
-        needsContent?()
+        if CaptureStopReason(error) == .user { onStoppedByUser?() }
     }
 }

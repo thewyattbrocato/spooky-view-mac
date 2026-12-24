@@ -72,6 +72,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                                   target: self, action: #selector(cancel), isCancel: true))
     }
 
+    /// The same setting was changed in the Welcome window; OK must not undo that.
+    func setSkipWelcome(_ skip: Bool) { boxes[2].state = skip ? .on : .off }
+
     /// Same structure as the upstream help text, with the Mac keys.
     static func hotkeyHelp() -> String {
         func line(_ key: L10nKey, _ action: HotkeyAction) -> String {
@@ -110,15 +113,32 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) { onClose() }
 }
 
+/// The part of SMAppService that is used here; replaced in tests.
+protocol LoginItemService {
+    var status: SMAppService.Status { get }
+    func register() throws
+    func unregister() throws
+}
+
+extension SMAppService: LoginItemService {}
+
 /// "Start program when this user logs in" (upstream used the Run registry key).
 enum LoginItem {
+    enum Outcome { case done, needsApproval }
+
     static var isEnabled: Bool { SMAppService.mainApp.status == .enabled }
 
-    static func set(_ enabled: Bool) throws {
+    /// macOS refuses an item that the person switched off in System Settings, with an error
+    /// that does not say so; only they can switch it on again, there.
+    static func set(_ enabled: Bool, service: LoginItemService = SMAppService.mainApp) throws -> Outcome {
         if enabled {
-            if SMAppService.mainApp.status != .enabled { try SMAppService.mainApp.register() }
-        } else if SMAppService.mainApp.status == .enabled {
-            try SMAppService.mainApp.unregister()
+            guard service.status != .enabled else { return .done }
+            do { try service.register() } catch {
+                guard service.status == .requiresApproval else { throw error }
+            }
+            return service.status == .requiresApproval ? .needsApproval : .done
         }
+        if service.status == .enabled { try service.unregister() }
+        return .done
     }
 }

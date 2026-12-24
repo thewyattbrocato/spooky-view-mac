@@ -23,4 +23,23 @@ jobs:
           swift --version
           xcodebuild -version
       - name: Unit tests
-        run: scripts/test.sh
+        env:
+          NSUnbufferedIO: "YES"  # print as it happens, so that a hang shows which tests had started
+        run: |
+          scripts/test.sh &
+          tests=$!
+          while kill -0 "$tests" 2>/dev/null; do
+            if [ "$SECONDS" -ge 300 ]; then
+              echo "::error::The tests had not finished after 5 minutes"
+              pids="$tests" parents="$tests"
+              while parents="$(pgrep -d, -P "$parents")"; do pids="$pids,$parents"; done
+              ps -o pid,ppid,stat,etime,command -p "$pids" || true
+              for pid in ${pids//,/ }; do
+                sudo -n sample "$pid" 3 -mayDie -file /dev/stdout || sample "$pid" 3 -mayDie -file /dev/stdout || true
+              done
+              kill -KILL ${pids//,/ } 2>/dev/null || true
+              exit 1
+            fi
+            sleep 2
+          done
+          wait "$tests"

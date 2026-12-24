@@ -30,6 +30,8 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Build (runs the tests, universal app, ad-hoc signed DMG)
+        env:
+          ARCHS: arm64 x86_64  # named, so a missing architecture fails the release
         run: scripts/build.sh
 
       - name: Checksum

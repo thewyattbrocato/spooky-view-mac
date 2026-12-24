@@ -14,21 +14,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import AppKit
+import ServiceManagement
 import SpookyCore
 
 @MainActor
-final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let store = SettingsStore(store: UserDefaults.standard)
+final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
+    private let store: SettingsStore
     /// Live settings, including hotkey changes that are not auto-saved.
-    private var settings = Settings()
+    private(set) var settings = Settings()
     /// What is on disk (upstream saves app flags separately from the rules).
     private var persisted = Settings()
-    private var isPaused = false
+    private(set) var isPaused = false
 
-    private var engine: TransparencyEngine!
+    /// Tests set these themselves, without a menu bar item, hotkeys or windows on the screen.
+    var engine: TransparencyEngine! {
+        didSet { engine.onStoppedByUser = { [weak self] in self?.pauseAfterUserStoppedRecording() } }
+    }
     private var hotkeys: HotkeyManager!
-    private var updates: UpdateController!
-    private var statusItem: NSStatusItem!
+    var updates: UpdateController!
+    private var statusItem: NSStatusItem?
     private var pauseItem: NSMenuItem!
     private var permissionsItem: NSMenuItem!
     private var permissionsSeparator: NSMenuItem!
@@ -43,12 +47,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Notification.Name((Bundle.main.bundleIdentifier ?? "SpookyView") + ".show-setup")
     }
 
+    init(store: KeyValueStore = UserDefaults.standard) { self.store = SettingsStore(store: store) }
+
     // MARK: Startup (upstream AppMain.cpp)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let selfTestOutput = SelfTest.outputDirectory
         if selfTestOutput == nil, handOffToRunningInstance() { return }
         L10n.language = .preferred()
+        AXHelper.limitWaiting()
 
         let (loaded, result) = store.load()
         settings = loaded
@@ -85,7 +92,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // After a one-click update the new build may have lost its permissions (the app is only
         // ad-hoc signed), so show the welcome window with the Repair button when one is missing.
         let updatedFrom = PostUpdateLogic.updatedFrom(arguments: CommandLine.arguments)
-        if updatedFrom != nil { SelfUpdater.finishUpdate() }
+        // Also without the argument: the new version may have been opened by hand.
+        SelfUpdater.finishUpdate()
         let permissionGuidance = PostUpdateLogic.shouldShowPermissionGuidance(
             updatedFrom: updatedFrom, allPermissionsGranted: Permissions.allGranted)
         if !settings.skipWelcome || permissionGuidance { openWelcome() }
@@ -127,7 +135,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         openWelcome()
         let addApp = AddAppSheet { _, _ in }
         let addWindow = AddWindowSheet(appID: "com.apple.finder") { _, _ in }
-        menuNeedsUpdate(statusItem.menu!)
+        menuNeedsUpdate(statusItem!.menu!)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             MainActor.assumeIsolated {
                 var windows: [(String, NSWindow)] = []
@@ -136,7 +144,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if let w = self.welcomeController?.window { windows.append(("welcome", w)) }
                 windows.append(("add-app", addApp.window))
                 windows.append(("add-window", addWindow.window))
-                SelfTest.run(statusItem: self.statusItem, windows: windows, output: output)
+                SelfTest.run(statusItem: self.statusItem!, windows: windows, output: output)
                 exit(0)
             }
         }
@@ -145,11 +153,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Menu bar item (upstream CNotifyIcon + context menu)
 
     private func buildStatusItem() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = Icons.menuBarGhost
         statusItem.button?.toolTip = AppInfo.name
         statusItem.button?.setAccessibilityLabel(AppInfo.name)
+        statusItem.menu = makeMenu()
+        self.statusItem = statusItem
+        refreshUpdateItem()
+    }
 
+    func makeMenu() -> NSMenu {
         let menu = NSMenu()
         menu.delegate = self
         permissionsItem = NSMenuItem(title: L10n.string(.menuPermissions), action: #selector(openWelcome), keyEquivalent: "")
@@ -169,8 +182,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if item.action != nil && item.action != #selector(NSApplication.terminate(_:)) { item.target = self }
             menu.addItem(item)
         }
-        statusItem.menu = menu
-        refreshUpdateItem()
+        return menu
     }
 
     /// "Update to <version>…" sits at the top of the menu while a newer version is known.
@@ -180,9 +192,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let show = version != nil
         updateItem.isHidden = !show
         updateSeparator.isHidden = !show
-        updateItem.isEnabled = !updates.isUpdating
         updateItem.title = updates.isUpdating ? L10n.string(.menuUpdating)
             : L10n.format(.menuUpdateTo, version ?? "")
+    }
+
+    /// The menu enables its items itself, so a plain `isEnabled` would be overwritten.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        menuItem === updateItem ? !updates.isUpdating : true
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -241,7 +257,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func openSettings() {
-        if let settingsController { settingsController.show(); return }
+        (settingsController ?? makeSettings()).show()
+    }
+
+    func makeSettings() -> SettingsWindowController {
         let preferences = AppPreferences(
             launchAtLogin: LoginItem.isEnabled, disableUpdateCheck: settings.disableUpdateCheck,
             skipWelcome: settings.skipWelcome, allowFullTransparency: settings.allowFullTransparency,
@@ -252,16 +271,24 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onOK: { [weak self] p in self?.applyPreferences(p) },
             onClose: { [weak self] in self?.settingsController = nil })
         settingsController = controller
-        controller.show()
+        return controller
     }
 
     private func applyPreferences(_ p: AppPreferences) {
         if p.launchAtLogin != LoginItem.isEnabled {
-            do { try LoginItem.set(p.launchAtLogin) } catch {
+            do {
+                if try LoginItem.set(p.launchAtLogin) == .needsApproval {
+                    UI.showError(L10n.format(.errorLoginItemApproval, AppInfo.name))
+                    SMAppService.openSystemSettingsLoginItems()
+                }
+            } catch {
                 UI.showError(L10n.format(.errorLoginItem, error.localizedDescription))
             }
         }
         settings.disableUpdateCheck = p.disableUpdateCheck
+        // Only a change: the box in the Welcome window is saved when that closes, and may have
+        // been ticked since this window opened.
+        if p.skipWelcome != settings.skipWelcome { welcomeController?.setSkipWelcome(p.skipWelcome) }
         settings.skipWelcome = p.skipWelcome
         settings.allowFullTransparency = p.allowFullTransparency
         settings.disableHotkeyAutosave = p.disableHotkeyAutosave
@@ -275,7 +302,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func openWelcome() {
-        if let welcomeController { welcomeController.show(); return }
+        (welcomeController ?? makeWelcome()).show()
+    }
+
+    func makeWelcome() -> WelcomeWindowController {
         let controller = WelcomeWindowController(
             skipWelcome: settings.skipWelcome,
             onSetupApps: { [weak self] in self?.openSetup() },
@@ -285,23 +315,33 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.welcomeController = nil
                 if skip != self.settings.skipWelcome {
                     self.settings.skipWelcome = skip
+                    self.settingsController?.setSkipWelcome(skip)
                     self.saveFlags()
                 }
             })
         welcomeController = controller
-        controller.show()
+        return controller
     }
 
     @objc func showAbout() { AboutPanel.show() }
     @objc func installUpdate() { updates.installAvailable() }
     @objc func checkForUpdates() { updates.checkNow() }
 
-    @objc func togglePause() {
-        isPaused.toggle()
-        engine.setPaused(isPaused, restoreWindows: settings.restoreOnPause)
-        pauseItem.state = isPaused ? .on : .off
-        statusItem.button?.appearsDisabled = isPaused
-        statusItem.button?.toolTip = isPaused ? L10n.format(.tooltipPaused, AppInfo.name) : AppInfo.name
+    @objc func togglePause() { setPaused(!isPaused, restoreWindows: settings.restoreOnPause) }
+
+    /// "Stop" in the macOS recording menu means stop: do not start recording again until
+    /// the person ends the pause. Overlays without a live picture are of no use, so all
+    /// windows go back to normal.
+    private func pauseAfterUserStoppedRecording() {
+        if !isPaused { setPaused(true, restoreWindows: true) } else { engine.restoreAll() }
+    }
+
+    private func setPaused(_ paused: Bool, restoreWindows: Bool) {
+        isPaused = paused
+        engine.setPaused(paused, restoreWindows: restoreWindows)
+        pauseItem?.state = isPaused ? .on : .off
+        statusItem?.button?.appearsDisabled = isPaused
+        statusItem?.button?.toolTip = isPaused ? L10n.format(.tooltipPaused, AppInfo.name) : AppInfo.name
     }
 
     // MARK: Hotkeys (upstream WindowsEnum::*ActiveWindow)
@@ -311,9 +351,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSSound.beep()
             return
         }
-        HotkeyLogic.apply(action, to: &settings, window: focused.identity, appDisplayName: focused.appName)
+        let reference = HotkeyLogic.apply(action, to: &settings, window: focused.identity, appDisplayName: focused.appName)
         if !settings.disableHotkeyAutosave { saveAll() }
-        setupController?.mirrorHotkey(action, window: focused.identity, appName: focused.appName)
+        setupController?.mirrorHotkey(action, from: settings, reference, window: focused.identity, appName: focused.appName)
         // While paused the change is stored but not applied (the engine is frozen).
         engine.refresh()
     }

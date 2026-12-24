@@ -21,6 +21,8 @@ final class HotkeyManager {
     private var hotKeyRefs: [EventHotKeyRef] = []
     private var eventHandler: EventHandlerRef?
     private let onAction: (HotkeyAction) -> Void
+    /// The same as `HotkeyLogic.modifierSymbols` shows.
+    static let modifiers = UInt32(controlKey | optionKey | cmdKey)
     private static let signature: OSType = 0x53_50_4B_56 // 'SPKV'
 
     init(onAction: @escaping (HotkeyAction) -> Void) {
@@ -34,11 +36,10 @@ final class HotkeyManager {
         unregister()
         installHandlerIfNeeded()
         var failed: [HotkeyAction] = []
-        let modifiers = UInt32(controlKey | optionKey)
         for action in HotkeyAction.allCases {
             var ref: EventHotKeyRef?
             let id = EventHotKeyID(signature: Self.signature, id: UInt32(action.rawValue))
-            let status = RegisterEventHotKey(action.defaultKey.keyCode, modifiers, id,
+            let status = RegisterEventHotKey(action.defaultKey.keyCode, Self.modifiers, id,
                                              GetApplicationEventTarget(), 0, &ref)
             if status == noErr, let ref {
                 hotKeyRefs.append(ref)

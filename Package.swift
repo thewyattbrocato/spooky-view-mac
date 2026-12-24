@@ -46,6 +46,12 @@ let package = Package(
             dependencies: ["SpookyCore"],
             path: "Tests/SpookyCoreTests"
         ),
+        // The app's own windows and overlay panels, created but never shown.
+        .testTarget(
+            name: "SpookyViewTests",
+            dependencies: ["SpookyView", "SpookyCore"],
+            path: "Tests/SpookyViewTests"
+        ),
     ],
     swiftLanguageModes: [.v5]
 )

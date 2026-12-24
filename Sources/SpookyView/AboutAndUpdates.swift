@@ -71,7 +71,7 @@ final class UpdateController {
     private var timer: Timer?
 
     private(set) var available: AvailableUpdate? { didSet { onChange() } }
-    private(set) var isUpdating = false { didSet { onChange() } }
+    var isUpdating = false { didSet { onChange() } }
 
     init(store: KeyValueStore, isDisabled: @escaping () -> Bool, onChange: @escaping () -> Void) {
         let current = SemanticVersion(AppInfo.version)!
@@ -151,6 +151,7 @@ final class UpdateController {
     }
 
     private func startUpdate(_ update: AvailableUpdate) {
+        guard !isUpdating else { return }  // two alerts can be open at the same time
         isUpdating = true
         Task { @MainActor in
             let updater = SelfUpdater()
@@ -203,9 +204,11 @@ final class UpdateController {
         NSApp.activate()
         switch alert.runModal() {
         case .alertFirstButtonReturn: NSWorkspace.shared.open(update.releasePageURL)
-        case .alertSecondButtonReturn where hasDownload: NSWorkspace.shared.activateFileViewerSelecting([updater.downloadedDMG])
+        case .alertSecondButtonReturn where hasDownload:
+            NSWorkspace.shared.activateFileViewerSelecting([updater.downloadedDMG])
+            return  // keep the disk image that is now shown
         default: break
         }
-        if !hasDownload { updater.cleanUp() }
+        updater.cleanUp()
     }
 }
