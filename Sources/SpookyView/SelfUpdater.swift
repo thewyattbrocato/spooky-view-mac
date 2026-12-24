@@ -21,6 +21,15 @@ struct URLSessionClient: HTTPClient {
 enum ProcessRunner {
     struct Result { var status: Int32; var output: Data; var error: String }
 
+    struct TimeLimit: Sendable {
+        let seconds: TimeInterval
+        let expired: @Sendable (_ command: String) -> Void
+    }
+
+    /// The app sets none, so that an update that takes long for a good reason is not cut off.
+    /// The tests do, so that a program that never ends fails them.
+    @TaskLocal static var timeLimit: TimeLimit?
+
     static func run(_ path: String, _ arguments: [String]) throws -> Result {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
@@ -29,6 +38,17 @@ enum ProcessRunner {
         process.standardOutput = out
         process.standardError = err
         try process.run()
+        var watchdog: DispatchWorkItem?
+        if let limit = timeLimit {
+            let group = process.processIdentifier
+            let item = DispatchWorkItem {
+                limit.expired(([path] + arguments).joined(separator: " "))
+                kill(-group, SIGKILL)  // its own children too: they hold the pipes open
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + limit.seconds, execute: item)
+            watchdog = item
+        }
+        defer { watchdog?.cancel() }
         // Read both at the same time and before waiting: a full pipe blocks the child, and it
         // would never close the other one.
         var error = Data()
