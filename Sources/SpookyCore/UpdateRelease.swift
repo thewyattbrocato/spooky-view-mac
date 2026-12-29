@@ -127,14 +127,55 @@ public enum ReleaseParser {
 
     /// Only https downloads from this project's own GitHub releases are accepted.
     static func trustedAssetURL(_ text: String) -> URL? {
-        guard let url = URL(string: text), url.scheme == "https", url.host?.lowercased() == "github.com",
-              url.path.lowercased().hasPrefix("/\(AppInfo.repository.lowercased())/releases/download/") else { return nil }
-        return url
+        trustedURL(text, pathPrefix: "/\(AppInfo.repository.lowercased())/releases/download/", minTailSegments: 2)
     }
 
     static func trustedPageURL(_ text: String) -> URL? {
-        guard let url = URL(string: text), url.scheme == "https", url.host?.lowercased() == "github.com",
-              url.path.lowercased().hasPrefix("/\(AppInfo.repository.lowercased())/") else { return nil }
+        trustedURL(text, pathPrefix: "/\(AppInfo.repository.lowercased())/", minTailSegments: 0)
+    }
+
+    private static func trustedURL(_ text: String, pathPrefix: String, minTailSegments: Int) -> URL? {
+        guard let components = URLComponents(string: text),
+              let url = URL(string: text),
+              components.scheme == "https", url.scheme == "https",
+              components.host?.lowercased() == "github.com",
+              components.percentEncodedHost?.lowercased() == "github.com",
+              url.host?.lowercased() == "github.com",
+              components.user == nil, components.password == nil,
+              components.port == nil || components.port == 443
+        else { return nil }
+        let rawPath = components.percentEncodedPath
+        guard rawPath.hasPrefix("/"),
+              rawPath.lowercased().hasPrefix(pathPrefix),
+              url.path.lowercased().hasPrefix(pathPrefix),
+              url.standardized.path.lowercased().hasPrefix(pathPrefix)
+        else { return nil }
+        var rawSegments = rawPath.dropFirst().split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        if rawSegments.last == "" && minTailSegments == 0 {
+            rawSegments.removeLast()
+        }
+        guard rawSegments.allSatisfy(isSafePathSegment) else { return nil }
+        var tailSegments = String(rawPath.dropFirst(pathPrefix.count))
+            .split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        if tailSegments.last == "" && minTailSegments == 0 {
+            tailSegments.removeLast()
+        }
+        guard tailSegments.count >= minTailSegments,
+              tailSegments.allSatisfy({ !$0.isEmpty }) else { return nil }
         return url
+    }
+
+    /// Rejects empty, relative, separator-bearing, null-bearing, or invalidly/deeply encoded segments.
+    private static func isSafePathSegment(_ raw: String) -> Bool {
+        guard !raw.isEmpty else { return false }
+        var current = raw
+        for _ in 0..<8 {
+            if current == "." || current == ".." { return false }
+            if current.contains("/") || current.contains("\\") || current.contains("\0") { return false }
+            guard let decoded = current.removingPercentEncoding else { return false }
+            if decoded == current { return true }
+            current = decoded
+        }
+        return false
     }
 }

@@ -58,8 +58,15 @@ private func releaseJSON(tag: String = "v1.2.0", draft: Bool = false, prerelease
     let base = "https://github.com/thewyattbrocato/spooky-view-mac/releases/download/\(tag)/"
     let list = assets ?? [("SpookyView-1.2.0.dmg", base + "SpookyView-1.2.0.dmg"),
                           ("SpookyView-1.2.0.dmg.sha256", base + "SpookyView-1.2.0.dmg.sha256")]
-    let items = list.map { #"{"name":"\#($0.0)","browser_download_url":"\#($0.1)"}"# }.joined(separator: ",")
-    return Data(#"{"tag_name":"\#(tag)","draft":\#(draft),"prerelease":\#(prerelease),"html_url":"\#(page)","body":"notes","assets":[\#(items)]}"#.utf8)
+    let payload: [String: Any] = [
+        "tag_name": tag,
+        "draft": draft,
+        "prerelease": prerelease,
+        "html_url": page,
+        "body": "notes",
+        "assets": list.map { ["name": $0.0, "browser_download_url": $0.1] },
+    ]
+    return try! JSONSerialization.data(withJSONObject: payload)
 }
 
 @Suite struct ReleaseParserTests {
@@ -110,6 +117,159 @@ private func releaseJSON(tag: String = "v1.2.0", draft: Bool = false, prerelease
     @Test func untrustedReleasePageFallsBackToTheReleasesPage() throws {
         let update = try ReleaseParser.parse(releaseJSON(page: "https://evil.example/x"))
         #expect(update.releasePageURL == AppInfo.releasesPageURL)
+    }
+
+    @Test func rejectsTraversalAndEncodedPathSeparatorsInAssetURLs() {
+        let good = "SpookyView-1.2.0.dmg"
+        let base = "https://github.com/\(AppInfo.repository)/releases/download/"
+        let badURLs = [
+            base + "../../../other/repo/releases/download/v1.2.0/\(good)",
+            base + "%2e%2e/%2e%2e/%2e%2e/other/repo/releases/download/v1.2.0/\(good)",
+            base + "%2E%2E/%2E%2E/other/repo/releases/download/v1.2.0/\(good)",
+            base + "%2e./other/\(good)",
+            base + ".%2e/other/\(good)",
+            base + "..%2fother/repo/releases/download/v1.2.0/\(good)",
+            base + "%252e%252e/other/\(good)",
+            base + "./v1.2.0/\(good)",
+            base + "%2e/v1.2.0/\(good)",
+            base + "/v1.2.0/\(good)",
+            base + "v1.2.0/..",
+            base + "v1.2.0\\..\\other",
+            base + "v1.2.0%5c..%5cother",
+            base + "v1.2.0%00/\(good)",
+            base + "v1.2.0/%ZZ/\(good)",
+            base + "v1.2.0",
+            base,
+            "https://user:pass@github.com/\(AppInfo.repository)/releases/download/v1.2.0/\(good)",
+            "https://github.com:8443/\(AppInfo.repository)/releases/download/v1.2.0/\(good)",
+            "https://github%2ecom/\(AppInfo.repository)/releases/download/v1.2.0/\(good)",
+        ]
+        for bad in badURLs {
+            let badDmg = releaseJSON(assets: [(good, bad), (good + ".sha256", base + "v1.2.0/\(good).sha256")])
+            #expect(throws: ReleaseParseError.missingAssets, "dmg: \(bad)") { try ReleaseParser.parse(badDmg) }
+            let badSum = releaseJSON(assets: [(good, base + "v1.2.0/\(good)"), (good + ".sha256", bad)])
+            #expect(throws: ReleaseParseError.missingAssets, "checksum: \(bad)") { try ReleaseParser.parse(badSum) }
+        }
+        // Valid variants stay accepted.
+        for valid in [
+            base + "v1.2.0/\(good)",
+            "https://GITHUB.COM/TheWyattBrocato/Spooky-View-Mac/releases/download/v1.2.0/\(good)",
+            base + "v1.2.0+build/\(good)",
+            base + "v1.2.0%2Bbuild/\(good)",
+        ] {
+            let data = releaseJSON(assets: [(good, valid), (good + ".sha256", base + "v1.2.0/\(good).sha256")])
+            let parsed = try? ReleaseParser.parse(data)
+            #expect(parsed != nil, "expected valid: \(valid)")
+            #expect(parsed?.hasTrustedLinks == true, "expected trusted: \(valid)")
+        }
+    }
+
+    @Test func traversalReleasePageFallsBackToTheReleasesPage() throws {
+        let base = "https://github.com/\(AppInfo.repository)/"
+        for bad in [
+            base + "../other/repo",
+            base + "releases/../../other/repo",
+            base + "releases/%2e%2e/%2e%2e/other/repo",
+            base + "releases/..%2fother/repo",
+            base + "releases/%252e%252e/other",
+            base + "releases/./latest",
+            base + "releases//latest",
+            base + "releases/tag/v1.2.0\\..\\other",
+            base + "releases/tag/v1.2.0%5c..%5cother",
+            base + "releases/tag/v1.2.0%00",
+            "https://user:pass@github.com/\(AppInfo.repository)/releases/latest",
+            "https://github.com:8443/\(AppInfo.repository)/releases/latest",
+            "https://github%2ecom/\(AppInfo.repository)/releases/latest",
+        ] {
+            let update = try ReleaseParser.parse(releaseJSON(page: bad))
+            #expect(update.releasePageURL == AppInfo.releasesPageURL, "page: \(bad)")
+        }
+        for valid in [
+            base + "releases/tag/v1.2.0",
+            base + "releases/latest",
+            base + "releases/tag/v1.2.0/",
+            base + "compare/v1.1.0...v1.2.0",
+        ] {
+            let update = try ReleaseParser.parse(releaseJSON(page: valid))
+            #expect(update.releasePageURL.absoluteString == valid, "valid page: \(valid)")
+        }
+    }
+
+    @Test func trustedURLValidationMatchesInvariantsOnGeneratedPaths() {
+        let repo = AppInfo.repository
+        let assetPrefix = "/\(repo.lowercased())/releases/download/"
+        let pagePrefix = "/\(repo.lowercased())/"
+        let safeSegments = ["v1.2.0", "SpookyView-1.2.0.dmg", "SpookyView-1.2.0.dmg.sha256",
+                            "releases", "tag", "v1.2.0%2Bbuild", "v1.1.0...v1.2.0"]
+        let badSegments = ["..", ".", "%2e%2e", "%2E%2E", "%2e.", ".%2e", "%2e",
+                           "%252e%252e", "..%2fother", "a%5c..", "a\\b", "", "bad%00", "bad%ZZ"]
+        let prefixes = [
+            "https://github.com/\(repo)/releases/download/",
+            "https://github.com/\(repo)/",
+            "https://github.com/\(repo)/releases/tag/",
+            "https://user@github.com/\(repo)/releases/download/",
+            "https://github.com:8443/\(repo)/releases/download/",
+            "https://github%2ecom/\(repo)/releases/download/",
+            "http://github.com/\(repo)/releases/download/",
+        ]
+
+        func fullyDecoded(_ segment: String) -> String? {
+            var current = segment
+            for _ in 0..<8 {
+                guard let next = current.removingPercentEncoding else { return nil }
+                if next == current { return current }
+                current = next
+            }
+            return nil
+        }
+
+        func checkPostcondition(_ url: URL, prefix: String, minTail: Int, seed: UInt64, input: String) {
+            let comps = URLComponents(string: url.absoluteString)
+            #expect(url.scheme == "https" && comps?.scheme == "https", "seed \(seed) \(input)")
+            #expect(url.host?.lowercased() == "github.com", "seed \(seed) \(input)")
+            #expect(comps?.percentEncodedHost?.lowercased() == "github.com", "seed \(seed) \(input)")
+            #expect(comps?.user == nil && comps?.password == nil, "seed \(seed) \(input)")
+            #expect(comps?.port == nil || comps?.port == 443, "seed \(seed) \(input)")
+            let rawPath = comps?.percentEncodedPath ?? ""
+            #expect(rawPath.lowercased().hasPrefix(prefix), "seed \(seed) \(input)")
+            #expect(url.path.lowercased().hasPrefix(prefix), "seed \(seed) \(input)")
+            #expect(url.standardized.path.lowercased().hasPrefix(prefix), "seed \(seed) \(input)")
+            var segments = rawPath.dropFirst().split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            if segments.last == "" && minTail == 0 { segments.removeLast() }
+            for seg in segments {
+                let decoded = fullyDecoded(seg)
+                #expect(decoded != nil && !seg.isEmpty, "seed \(seed) \(input)")
+                if let decoded {
+                    #expect(decoded != "." && decoded != "..", "seed \(seed) \(input)")
+                    #expect(!decoded.contains("/") && !decoded.contains("\\") && !decoded.contains("\0"), "seed \(seed) \(input)")
+                }
+            }
+            var tail = String(rawPath.dropFirst(prefix.count)).split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            if tail.last == "" && minTail == 0 { tail.removeLast() }
+            #expect(tail.count >= minTail && tail.allSatisfy { !$0.isEmpty }, "seed \(seed) \(input)")
+        }
+
+        forAll(count: 600) { rng, seed in
+            let prefix = prefixes.randomElement(using: &rng)!
+            let count = Int.random(in: 0...4, using: &rng)
+            let parts = (0..<count).map { _ in
+                Bool.random(using: &rng)
+                    ? safeSegments.randomElement(using: &rng)!
+                    : badSegments.randomElement(using: &rng)!
+            }
+            let text = prefix + parts.joined(separator: "/")
+            if let asset = ReleaseParser.trustedAssetURL(text) {
+                checkPostcondition(asset, prefix: assetPrefix, minTail: 2, seed: seed, input: text)
+            }
+            if let page = ReleaseParser.trustedPageURL(text) {
+                checkPostcondition(page, prefix: pagePrefix, minTail: 0, seed: seed, input: text)
+            }
+            // Safe segments under canonical prefixes are always accepted.
+            let safeCount = Int.random(in: 2...4, using: &rng)
+            let safeTail = (0..<safeCount).map { _ in safeSegments.randomElement(using: &rng)! }.joined(separator: "/")
+            #expect(ReleaseParser.trustedAssetURL("https://github.com/\(repo)/releases/download/" + safeTail) != nil, "seed \(seed) \(safeTail)")
+            #expect(ReleaseParser.trustedPageURL("https://github.com/\(repo)/" + safeTail) != nil, "seed \(seed) \(safeTail)")
+        }
     }
 }
 
@@ -329,6 +489,29 @@ private final class Clock: @unchecked Sendable { var now = Date(timeIntervalSinc
         let c = UpdateCoordinator(checker: UpdateChecker(client: FakeClient(ok(Data())), currentVersion: v("1.1.0")),
                                   state: UpdateStateStore(store: memory))
         #expect(c.knownUpdate() == nil)
+    }
+
+    @Test func storedTraversalLinksAreIgnored() {
+        let base = "https://github.com/\(AppInfo.repository)/releases/"
+        let goodPage = URL(string: base + "tag/v9.0.0")!
+        let goodDMG = URL(string: base + "download/v9.0.0/SpookyView-9.0.0.dmg")!
+        let goodSum = URL(string: base + "download/v9.0.0/SpookyView-9.0.0.dmg.sha256")!
+        let traversalAsset = URL(string: base + "download/../../../other/repo/releases/download/v9.0.0/SpookyView-9.0.0.dmg")!
+        let encodedAsset = URL(string: base + "download/%2e%2e/%2e%2e/other/SpookyView-9.0.0.dmg")!
+        let traversalPage = URL(string: base + "../../other/repo")!
+        let cases = [
+            AvailableUpdate(version: v("9.0.0"), releasePageURL: goodPage, dmgURL: traversalAsset, checksumURL: goodSum),
+            AvailableUpdate(version: v("9.0.0"), releasePageURL: goodPage, dmgURL: encodedAsset, checksumURL: goodSum),
+            AvailableUpdate(version: v("9.0.0"), releasePageURL: goodPage, dmgURL: goodDMG, checksumURL: traversalAsset),
+            AvailableUpdate(version: v("9.0.0"), releasePageURL: traversalPage, dmgURL: goodDMG, checksumURL: goodSum),
+        ]
+        for bad in cases {
+            let memory = MemoryKeyValueStore()
+            UpdateStateStore(store: memory).save(UpdateState(knownUpdate: bad))
+            let c = UpdateCoordinator(checker: UpdateChecker(client: FakeClient(ok(Data())), currentVersion: v("1.1.0")),
+                                      state: UpdateStateStore(store: memory))
+            #expect(c.knownUpdate() == nil, "\(bad)")
+        }
     }
 
     @Test func stateRoundTripsAndBadDataFallsBack() {
