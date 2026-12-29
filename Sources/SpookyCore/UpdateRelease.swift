@@ -86,7 +86,7 @@ public struct AvailableUpdate: Equatable, Sendable, Codable {
     public var checksumURL: URL
     public var dmgName: String { "SpookyView-\(version).dmg" }
 
-    /// Whether the links are still the expected ones (used before trusting a remembered update).
+    /// Whether the links are still the expected ones (used before trusting a remembered update or downloading).
     public var hasTrustedLinks: Bool {
         ReleaseParser.trustedAssetURL(dmgURL.absoluteString) != nil
             && ReleaseParser.trustedAssetURL(checksumURL.absoluteString) != nil
