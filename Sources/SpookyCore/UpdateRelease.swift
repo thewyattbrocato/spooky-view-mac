@@ -86,7 +86,7 @@ public struct AvailableUpdate: Equatable, Sendable, Codable {
     public var checksumURL: URL
     public var dmgName: String { "SpookyView-\(version).dmg" }
 
-    /// Whether the links are still the expected ones (used before trusting a remembered update).
+    /// Whether the links are still the expected ones (used before trusting a remembered update or downloading).
     public var hasTrustedLinks: Bool {
         ReleaseParser.trustedAssetURL(dmgURL.absoluteString) != nil
             && ReleaseParser.trustedAssetURL(checksumURL.absoluteString) != nil
@@ -127,14 +127,50 @@ public enum ReleaseParser {
 
     /// Only https downloads from this project's own GitHub releases are accepted.
     static func trustedAssetURL(_ text: String) -> URL? {
-        guard let url = URL(string: text), url.scheme == "https", url.host?.lowercased() == "github.com",
-              url.path.lowercased().hasPrefix("/\(AppInfo.repository.lowercased())/releases/download/") else { return nil }
-        return url
+        trustedURL(text, pathPrefix: "/\(AppInfo.repository.lowercased())/releases/download/", allowTrailingSlash: false)
     }
 
     static func trustedPageURL(_ text: String) -> URL? {
-        guard let url = URL(string: text), url.scheme == "https", url.host?.lowercased() == "github.com",
-              url.path.lowercased().hasPrefix("/\(AppInfo.repository.lowercased())/") else { return nil }
+        trustedURL(text, pathPrefix: "/\(AppInfo.repository.lowercased())/", allowTrailingSlash: true)
+    }
+
+    private static func trustedURL(_ text: String, pathPrefix: String, allowTrailingSlash: Bool) -> URL? {
+        guard let components = URLComponents(string: text),
+              let url = URL(string: text),
+              components.scheme == "https", url.scheme == "https",
+              components.host?.lowercased() == "github.com",
+              url.host?.lowercased() == "github.com"
+        else { return nil }
+        let rawPath = components.percentEncodedPath
+        let trimmedPrefix = String(pathPrefix.dropLast())
+        func matchesPrefix(_ path: String) -> Bool {
+            let lower = path.lowercased()
+            return lower.hasPrefix(pathPrefix) || (allowTrailingSlash && lower == trimmedPrefix)
+        }
+        guard rawPath.lowercased().hasPrefix(pathPrefix),
+              matchesPrefix(url.path),
+              matchesPrefix(url.standardized.path)
+        else { return nil }
+        var rawSegments = rawPath.dropFirst().split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        if allowTrailingSlash && rawSegments.last == "" {
+            rawSegments.removeLast()
+        }
+        guard rawSegments.allSatisfy(isSafePathSegment) else { return nil }
         return url
+    }
+
+    /// Rejects empty, relative, separator-bearing, null-bearing, or invalidly/deeply encoded segments.
+    private static func isSafePathSegment(_ raw: String) -> Bool {
+        guard !raw.isEmpty else { return false }
+        var current = raw
+        for _ in 0..<8 {
+            if current == "." || current == ".." { return false }
+            let scalars = current.unicodeScalars
+            if scalars.contains("/") || scalars.contains("\\") || scalars.contains("\0") { return false }
+            guard let decoded = current.removingPercentEncoding else { return false }
+            if decoded == current { return true }
+            current = decoded
+        }
+        return false
     }
 }

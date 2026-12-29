@@ -126,6 +126,7 @@ struct SelfUpdater {
 
     /// Downloads the DMG and its checksum, and refuses a mismatch.
     func fetchVerifiedDMG(_ update: AvailableUpdate) async throws {
+        guard update.hasTrustedLinks else { throw Failure.download("untrusted update URL") }
         try FileManager.default.createDirectory(at: workFolder, withIntermediateDirectories: true)
         let checksumResponse: HTTPResponse
         do {

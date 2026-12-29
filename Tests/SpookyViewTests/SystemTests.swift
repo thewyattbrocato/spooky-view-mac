@@ -245,6 +245,40 @@ extension RealProgramTests {
         } catch SelfUpdater.Failure.download(let text) { #expect(text == "HTTP 404") }
     }
 
+    @Test func untrustedTraversalUpdateIsRefusedBeforeNetwork() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        final class CountingClient: HTTPClient, @unchecked Sendable {
+            var count = 0
+            func send(_ request: URLRequest) async throws -> HTTPResponse {
+                count += 1
+                return HTTPResponse(data: Data(), statusCode: 404)
+            }
+        }
+        let client = CountingClient()
+        let base = "https://github.com/\(AppInfo.repository)/releases/"
+        let goodPage = URL(string: base + "tag/v2.0.0")!
+        let goodDMG = URL(string: base + "download/v2.0.0/SpookyView-2.0.0.dmg")!
+        let goodSum = URL(string: base + "download/v2.0.0/SpookyView-2.0.0.dmg.sha256")!
+        let badAsset = URL(string: base + "download/../../../other/repo/releases/download/v2.0.0/SpookyView-2.0.0.dmg")!
+        let badPage = URL(string: base + "../../other/repo")!
+        let updater = SelfUpdater(client: client,
+                                  download: { _ in Issue.record("should not download"); throw URLError(.cancelled) },
+                                  appURL: app, bundleID: new.identifier)
+        defer { updater.cleanUp() }
+        for bad in [
+            AvailableUpdate(version: SemanticVersion("2.0.0")!, releasePageURL: goodPage, dmgURL: badAsset, checksumURL: goodSum),
+            AvailableUpdate(version: SemanticVersion("2.0.0")!, releasePageURL: goodPage, dmgURL: goodDMG, checksumURL: badAsset),
+            AvailableUpdate(version: SemanticVersion("2.0.0")!, releasePageURL: badPage, dmgURL: goodDMG, checksumURL: goodSum),
+        ] {
+            do {
+                try await updater.fetchVerifiedDMG(bad)
+                Issue.record("accepted untrusted update: \(bad)")
+            } catch SelfUpdater.Failure.download {}
+        }
+        #expect(client.count == 0)
+        #expect(!FileManager.default.fileExists(atPath: updater.workFolder.path))
+    }
+
     /// The helper waits for the old app to quit. The app to open does not exist, so nothing opens.
     @Test(.timeLimit(.minutes(1))) func relaunchHelperWaitsForTheOldApp() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
