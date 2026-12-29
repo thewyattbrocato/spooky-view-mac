@@ -127,41 +127,35 @@ public enum ReleaseParser {
 
     /// Only https downloads from this project's own GitHub releases are accepted.
     static func trustedAssetURL(_ text: String) -> URL? {
-        trustedURL(text, pathPrefix: "/\(AppInfo.repository.lowercased())/releases/download/", minTailSegments: 2)
+        trustedURL(text, pathPrefix: "/\(AppInfo.repository.lowercased())/releases/download/", allowTrailingSlash: false)
     }
 
     static func trustedPageURL(_ text: String) -> URL? {
-        trustedURL(text, pathPrefix: "/\(AppInfo.repository.lowercased())/", minTailSegments: 0)
+        trustedURL(text, pathPrefix: "/\(AppInfo.repository.lowercased())/", allowTrailingSlash: true)
     }
 
-    private static func trustedURL(_ text: String, pathPrefix: String, minTailSegments: Int) -> URL? {
+    private static func trustedURL(_ text: String, pathPrefix: String, allowTrailingSlash: Bool) -> URL? {
         guard let components = URLComponents(string: text),
               let url = URL(string: text),
               components.scheme == "https", url.scheme == "https",
               components.host?.lowercased() == "github.com",
-              components.percentEncodedHost?.lowercased() == "github.com",
-              url.host?.lowercased() == "github.com",
-              components.user == nil, components.password == nil,
-              components.port == nil || components.port == 443
+              url.host?.lowercased() == "github.com"
         else { return nil }
         let rawPath = components.percentEncodedPath
-        guard rawPath.hasPrefix("/"),
-              rawPath.lowercased().hasPrefix(pathPrefix),
-              url.path.lowercased().hasPrefix(pathPrefix),
-              url.standardized.path.lowercased().hasPrefix(pathPrefix)
+        let trimmedPrefix = String(pathPrefix.dropLast())
+        func matchesPrefix(_ path: String) -> Bool {
+            let lower = path.lowercased()
+            return lower.hasPrefix(pathPrefix) || (allowTrailingSlash && lower == trimmedPrefix)
+        }
+        guard rawPath.lowercased().hasPrefix(pathPrefix),
+              matchesPrefix(url.path),
+              matchesPrefix(url.standardized.path)
         else { return nil }
         var rawSegments = rawPath.dropFirst().split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        if rawSegments.last == "" && minTailSegments == 0 {
+        if allowTrailingSlash && rawSegments.last == "" {
             rawSegments.removeLast()
         }
         guard rawSegments.allSatisfy(isSafePathSegment) else { return nil }
-        var tailSegments = String(rawPath.dropFirst(pathPrefix.count))
-            .split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        if tailSegments.last == "" && minTailSegments == 0 {
-            tailSegments.removeLast()
-        }
-        guard tailSegments.count >= minTailSegments,
-              tailSegments.allSatisfy({ !$0.isEmpty }) else { return nil }
         return url
     }
 
@@ -171,7 +165,8 @@ public enum ReleaseParser {
         var current = raw
         for _ in 0..<8 {
             if current == "." || current == ".." { return false }
-            if current.contains("/") || current.contains("\\") || current.contains("\0") { return false }
+            let scalars = current.unicodeScalars
+            if scalars.contains("/") || scalars.contains("\\") || scalars.contains("\0") { return false }
             guard let decoded = current.removingPercentEncoding else { return false }
             if decoded == current { return true }
             current = decoded
